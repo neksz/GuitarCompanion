@@ -1,8 +1,8 @@
-import { pitchToHz } from '../../../shared/music'
+import { pluckSamples } from '../../../shared/pluck'
 
 let ctx: AudioContext | null = null
+let limiter: DynamicsCompressorNode | null = null
 const plucks = new Map<number, AudioBuffer>()
-const SECONDS = 2.6
 
 export function audioContext(): AudioContext {
   if (!ctx || ctx.state === 'closed') ctx = new AudioContext()
@@ -10,36 +10,27 @@ export function audioContext(): AudioContext {
   return ctx
 }
 
-/** A plucked string: a burst of noise that goes round a delay line and loses its highs. */
+/** Chords add up. This holds back what would be too loud and crackle. */
+function output(context: AudioContext): AudioNode {
+  if (limiter?.context === context) return limiter
+  limiter = new DynamicsCompressorNode(context, {
+    threshold: -8,
+    knee: 8,
+    ratio: 8,
+    attack: 0.003,
+    release: 0.2
+  })
+  limiter.connect(context.destination)
+  return limiter
+}
+
 function pluck(pitch: number): AudioBuffer {
-  const known = plucks.get(pitch)
-  if (known) return known
   const context = audioContext()
-  const rate = context.sampleRate
-  const buffer = context.createBuffer(1, Math.floor(rate * SECONDS), rate)
-  const out = buffer.getChannelData(0)
-  const period = rate / pitchToHz(pitch)
-  const size = Math.ceil(period) + 1
-  const line = new Float32Array(size)
-  let soft = 0
-  for (let i = 0; i < size; i++) {
-    soft = 0.5 * soft + 0.5 * (Math.random() * 2 - 1)
-    line[i] = soft
-  }
-  // Half a sample is lost in the averaging below
-  const delay = period - 0.5
-  const whole = Math.floor(delay)
-  const part = delay - whole
-  let last = 0
-  for (let i = 0; i < out.length; i++) {
-    const a = i - whole >= 0 ? out[i - whole] : line[(i + size - whole) % size]
-    const b = i - whole - 1 >= 0 ? out[i - whole - 1] : line[(i + size - whole - 1) % size]
-    const sample = a * (1 - part) + b * part
-    out[i] = (sample + last) * 0.5 * 0.9985
-    last = sample
-  }
-  const fade = Math.floor(rate * 0.2)
-  for (let i = 0; i < fade; i++) out[out.length - 1 - i] *= i / fade
+  const known = plucks.get(pitch)
+  if (known?.sampleRate === context.sampleRate) return known
+  const samples = pluckSamples(pitch, context.sampleRate)
+  const buffer = context.createBuffer(1, samples.length, context.sampleRate)
+  buffer.copyToChannel(samples, 0)
   plucks.set(pitch, buffer)
   return buffer
 }
@@ -51,7 +42,7 @@ export function playPitch(pitch: number, at = 0, volume = 0.5): () => void {
   const gain = context.createGain()
   source.buffer = pluck(pitch)
   gain.gain.value = volume
-  source.connect(gain).connect(context.destination)
+  source.connect(gain).connect(output(context))
   source.start(Math.max(at, context.currentTime))
   return () => {
     gain.gain.setTargetAtTime(0, context.currentTime, 0.03)
@@ -61,6 +52,8 @@ export function playPitch(pitch: number, at = 0, volume = 0.5): () => void {
 
 /** Notes together, or spread out when `gap` seconds lie between them. */
 export function playPitches(pitches: number[], gap = 0.03): () => void {
+  // New notes take a moment to make, and the clock goes on meanwhile
+  pitches.forEach(pluck)
   const start = audioContext().currentTime + 0.05
   const volume = gap < 0.1 ? 0.9 / Math.sqrt(pitches.length + 1) : 0.6
   const stops = pitches.map((pitch, i) => playPitch(pitch, start + i * gap, volume))
