@@ -172,3 +172,5 @@ npm run build:web
 ## 📄 License
 
 This project is licensed under the [MIT License](LICENSE).
+
+The guitar notes of the tools are from [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) by Nicholaus P. Brosowsky, licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/), and were [trimmed and matched in volume](src/renderer/src/assets/guitar/LICENSE.md).

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { NOTE_NAMES, noteName } from '../../../../shared/music'
 import { Fretboard, type FretMark } from '../../components/Fretboard'
-import { playPitch } from '../../services/guitarSound'
+import { playPitches } from '../../services/guitarSound'
 import { Chips, TuningPicker } from './Pickers'
 import { useToolTuning } from './toolTuning'
 
@@ -48,7 +48,7 @@ const Quiz: React.FC<{ tuning: number[] }> = ({ tuning }) => {
     if (first) setScore((s) => ({ right: s.right + (right ? 1 : 0), asked: s.asked + 1 }))
     if (!right) return
     setDone(true)
-    playPitch(pitch)
+    playPitches([pitch])
     timer.current = setTimeout(next, 1100)
   }
 

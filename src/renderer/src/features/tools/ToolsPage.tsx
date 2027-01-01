@@ -1,6 +1,7 @@
-import React from 'react'
+import React, { useEffect } from 'react'
 import { ArrowLeft, Menu, Wrench } from 'lucide-react'
 import { useNavigation, type ToolId } from '../../services/navigation'
+import { loadGuitar } from '../../services/guitarSound'
 import { FREE_TAKES, Takes } from '../Takes'
 import { AudioTool } from './AudioTool'
 import { CapoTool } from './CapoTool'
@@ -25,6 +26,8 @@ const SCREENS: Record<Exclude<ToolId, 'metronome'>, React.JSX.Element> = {
 export const ToolsPage: React.FC<{ onOpenSidebar: () => void }> = ({ onOpenSidebar }) => {
   const tool = useNavigation((s) => s.tool)
   const content = tool && SCREENS[tool]
+  // Ready before the first chord is tapped
+  useEffect(() => void loadGuitar(), [])
   return (
     <div className="tools-page">
       <header className="tools-header">

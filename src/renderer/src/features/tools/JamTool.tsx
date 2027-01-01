@@ -11,7 +11,7 @@ import {
 } from '../../../../shared/music'
 import { Fretboard } from '../../components/Fretboard'
 import { Stepper } from '../../components/Stepper'
-import { audioContext, playPitch } from '../../services/guitarSound'
+import { audioContext, loadGuitar, playPitch, type Stop } from '../../services/guitarSound'
 import { Chips, NotePicker } from './Pickers'
 import { useToolTuning } from './toolTuning'
 
@@ -90,7 +90,7 @@ export const JamTool: React.FC = () => {
     if (kind === 'drone') return startDrone(key)
 
     const ctx = audioContext()
-    let stops: ((at?: number) => void)[] = []
+    let stops: Stop[] = []
     let nextAt = ctx.currentTime + 0.1
     let beat = 0
     let bar = 0
@@ -121,9 +121,16 @@ export const JamTool: React.FC = () => {
         if (beat === 0) bar++
       }
     }
-    const interval = setInterval(schedule, 40)
-    schedule()
+    let interval: ReturnType<typeof setInterval> | undefined
+    let ended = false
+    void loadGuitar().then(() => {
+      if (ended) return
+      nextAt = ctx.currentTime + 0.1
+      interval = setInterval(schedule, 40)
+      schedule()
+    })
     return () => {
+      ended = true
       clearInterval(interval)
       timers.forEach(clearTimeout)
       stops.forEach((stop) => stop())
