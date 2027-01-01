@@ -1,4 +1,6 @@
 const CACHE_NAME = 'guitar-companion-v1'
+// Filled in by vite.web.config.ts. Empty during development, which turns pruning off.
+const BUILD_ASSETS = []
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -22,6 +24,20 @@ self.addEventListener('install', (event) => {
   )
 })
 
+// Hashed files pile up with every release; keep only the ones this build uses
+async function pruneOldAssets() {
+  if (BUILD_ASSETS.length === 0) return
+  const current = new Set(BUILD_ASSETS.map((name) => new URL(name, self.registration.scope).href))
+  const assetsUrl = new URL('assets/', self.registration.scope).href
+  const cache = await caches.open(CACHE_NAME)
+  const requests = await cache.keys()
+  await Promise.all(
+    requests
+      .filter((request) => request.url.startsWith(assetsUrl) && !current.has(request.url))
+      .map((request) => cache.delete(request))
+  )
+}
+
 // Activate event: Clean up previous caches and claim clients
 self.addEventListener('activate', (event) => {
   event.waitUntil(
@@ -36,6 +52,7 @@ self.addEventListener('activate', (event) => {
           })
         )
       )
+      .then(pruneOldAssets)
       .then(() => self.clients.claim())
   )
 })
