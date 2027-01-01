@@ -597,7 +597,3 @@ label.btn.disabled {
 .file-browser:has(+ .bulk-bar) {
   padding-bottom: 190px !important;
 }
-
-input[type='radio'] {
-  accent-color: var(--accent);
-}

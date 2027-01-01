@@ -210,6 +210,31 @@
   }
 }
 
+/* One line per block where there is room */
+@media (min-width: 760px) {
+  .block-editor {
+    flex-flow: row wrap;
+    align-items: center;
+    gap: 8px 16px;
+  }
+
+  .block-editor .block-row {
+    flex: 1 1 340px;
+    order: 1;
+  }
+
+  .block-editor > .stepper-row,
+  .block-editor > :last-child {
+    flex: 0 0 auto;
+    order: 2;
+  }
+
+  .block-editor > .field-input {
+    flex: 1 1 100%;
+    order: 3;
+  }
+}
+
 /* ---------- Statistics ---------- */
 
 .calendar-scroll {

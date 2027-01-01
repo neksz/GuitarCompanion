@@ -554,12 +554,167 @@ main > .screen-pending {
   cursor: pointer;
 }
 
-input[type='checkbox'] {
-  width: 18px;
-  height: 18px;
+input:is([type='checkbox'], [type='radio']) {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: 20px;
+  height: 20px;
   flex-shrink: 0;
-  accent-color: var(--accent);
+  margin: 0;
+  border: 1.5px solid #5a5a6c;
+  border-radius: 6px;
+  background: var(--surface-raised);
   cursor: pointer;
+  transition:
+    background var(--dur-fast) ease,
+    border-color var(--dur-fast) ease;
+}
+
+input[type='radio'] {
+  border-radius: 50%;
+}
+
+input:is([type='checkbox'], [type='radio']):checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+input[type='checkbox']:checked::before {
+  content: '';
+  width: 5px;
+  height: 10px;
+  margin-top: -2px;
+  border: solid #17131f;
+  border-width: 0 2.5px 2.5px 0;
+  transform: rotate(45deg);
+}
+
+input[type='radio']:checked::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #17131f;
+}
+
+input:is([type='checkbox'], [type='radio']):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+input:is([type='checkbox'], [type='radio']):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+input[type='date'] {
+  color-scheme: dark;
+}
+
+/* Fields below each other on phones, side by side where there is room */
+.wide-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.field-head .field-label {
+  white-space: nowrap;
+}
+
+.field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.auto-badge {
+  overflow: hidden;
+  color: var(--accent);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.field-input:disabled {
+  color: #b9a3d6;
+  cursor: not-allowed;
+}
+
+.name-input {
+  position: relative;
+}
+
+.name-input .field-input {
+  padding-right: 64px;
+}
+
+.name-input span {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  border-radius: 0 7px 7px 0;
+  background: var(--surface-raised);
+  color: #8e8ea0;
+  font-size: 14px;
+}
+
+.name-input.invalid .field-input {
+  border-color: #f44336;
+}
+
+.favorite-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+@media (min-width: 760px) {
+  .wide-form {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .wide-form > * {
+    grid-column: span 3;
+  }
+
+  .wide-form > .third {
+    grid-column: span 2;
+  }
+
+  .wide-form > .full-row {
+    grid-column: 1 / -1;
+  }
+
+  .shortcut-columns {
+    display: block;
+    columns: 2;
+    column-gap: 32px;
+  }
+
+  .shortcut-columns section {
+    break-inside: avoid;
+    padding-bottom: 14px;
+  }
+
+  .shortcut-columns .shortcut-title {
+    margin-top: 0;
+  }
+}
+
+/* Next to the preview there is less room */
+@media (min-width: 760px) and (max-width: 960px) {
+  .with-preview .wide-form > * {
+    grid-column: 1 / -1;
+  }
 }
 
 .upload-layout {
@@ -1168,6 +1323,8 @@ tbody:has(.tab-row-opening) .tab-row:not(.tab-row-opening) {
 
 .metronome-modal-container.compact-layout {
   max-height: 100%;
+  /* The pendulum swings past the edge, which would flash a scrollbar on every other beat */
+  overflow-x: hidden;
   overscroll-behavior: contain;
   animation: panel-in var(--dur-slow) var(--ease-out);
 }
@@ -1187,6 +1344,28 @@ tbody:has(.tab-row-opening) .tab-row:not(.tab-row-opening) {
   }
   to {
     transform: rotate(8deg);
+  }
+}
+
+/* Two columns on wide screens, so everything fits without scrolling */
+@media (min-width: 860px) {
+  .metronome-modal-container.compact-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    max-width: 800px;
+  }
+
+  .metronome-modal-container.compact-layout > * {
+    grid-column: 1 / -1;
+  }
+
+  .metronome-modal-container.compact-layout > :is(.full-row-tap, .metronome-section) {
+    grid-column: auto;
+  }
+
+  .metronome-modal-container.compact-layout > :is(.full-row-tap, .beats-bar-card) {
+    align-self: stretch;
   }
 }
 
@@ -1224,7 +1403,7 @@ tbody:has(.tab-row-opening) .tab-row:not(.tab-row-opening) {
   transition: transform var(--dur-base) var(--ease-out);
 }
 
-.collapsible-chevron-btn svg.flipped {
+:is(.collapsible-chevron-btn, .metronome-collapsible-header) svg.flipped {
   transform: rotate(180deg);
 }
 

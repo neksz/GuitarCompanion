@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { matchTabs, recordsToImport, sessionsToImport, type IBackupTab } from '../src/shared/backup'
-import { artistOf, retuningFor } from '../src/shared/library'
-import { parseTuning, STANDARD_TUNING } from '../src/shared/music'
+import { artistOf } from '../src/shared/library'
+import { parseTuning } from '../src/shared/music'
 import { mergeRecords, mergeSessions, type PracticeRecord } from '../src/shared/practice'
 import type { IGuitarTab } from '../src/shared/types'
 
@@ -98,10 +98,7 @@ describe('library', () => {
     expect(artistOf(tab('1', 'Warm-up.pdf'))).toBe('')
   })
 
-  it('knows how much retuning a tab needs', () => {
-    expect(retuningFor(tab('1', 'a'), STANDARD_TUNING)).toBe(0)
-    expect(retuningFor(tab('1', 'a', { tuning: 'Drop D' }), STANDARD_TUNING)).toBe(2)
-    expect(retuningFor(tab('1', 'a', { tuning: 'weird' }), STANDARD_TUNING)).toBeGreaterThan(99)
+  it('reads a tuning written without separators', () => {
     expect(parseTuning('FADGBE')).toEqual([41, 45, 50, 55, 59, 64])
   })
 })

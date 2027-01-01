@@ -160,7 +160,7 @@ export const RoutineEditor: React.FC<RoutineEditorProps> = ({ routine, tabs, onC
   }
 
   return (
-    <Modal label="Routine" onClose={onClose} width={520} closeOnBackdrop={false}>
+    <Modal label="Routine" onClose={onClose} width={760} closeOnBackdrop={false}>
       <form onSubmit={save} className="plan-form">
         <div className="modal-header">
           <h3 className="modal-title">{routine ? 'Edit routine' : 'New routine'}</h3>

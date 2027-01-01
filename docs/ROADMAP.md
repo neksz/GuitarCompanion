@@ -90,7 +90,6 @@ Recording needs microphone permission, including a macOS build setting that is m
 - [x] **(new)** **Bluetooth page-turn pedals** in every viewer. PDFs accept some pedal keys; Guitar Pro tabs accept none
 - [x] **(new)** Shortcut list, opened with `?`
 - [x] **(new)** Edit several tabs at once: tags, status, tuning
-- [x] **(new)** Filter for "no retuning needed" and sort by tuning distance
 - [x] **(new)** Open MusicXML files, which the player library can read
 - [x] **(new)** **Full library backup and import.** Export everything to one file: tabs with all their details (tuning, capo, tempo, tags, status, favorites, play counts), practice history, settings, and the practice data from steps 2, 3 and 5. Importing restores all of it, keeps history linked to the right tabs, and asks what to do with tabs you already have
 - [x] **(new)** Smaller desktop window. The current minimum of 1400 × 850 is too wide for some laptops
@@ -101,6 +100,7 @@ Recording needs microphone permission, including a macOS build setting that is m
 - Scoring your playing through the microphone: unreliable for chords and a very large project
 - Built-in lessons, social features and leaderboards
 - A tuner
+- A "no retuning needed" filter and sorting by tuning distance: the existing filters are enough
 - Playing a real recording in sync with a Guitar Pro tab
 - A tab editor: Guitar Pro and MuseScore do this well
 - Downloading tabs from other sites: copyright and upkeep problems

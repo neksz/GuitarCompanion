@@ -27,7 +27,7 @@ export const LogPracticeModal: React.FC<{ onClose: () => void }> = ({ onClose })
   }
 
   return (
-    <Modal label="Log practice" onClose={onClose}>
+    <Modal label="Log practice" onClose={onClose} width={520}>
       <form onSubmit={save} className="plan-form">
         <div className="modal-header">
           <h3 className="modal-title">Log practice</h3>

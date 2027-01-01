@@ -16,7 +16,7 @@ import { Presence } from '../components/Presence'
 import { Loader } from '../components/Loader'
 import { useListFlip } from '../utils/useListFlip'
 import { getFileType } from '../../../shared/fileType'
-import { artistOf, retuningFor } from '../../../shared/library'
+import { artistOf } from '../../../shared/library'
 import {
   keepOffline,
   refreshOfflineTabs,
@@ -26,11 +26,7 @@ import {
 import { ContinueStrip } from './plan/ContinueStrip'
 import { PlanPanel } from './plan/PlanPanel'
 import { BulkBar } from './BulkBar'
-import { TuningPicker } from './tools/Pickers'
-import { useToolTuning } from './tools/toolTuning'
 import { TabRow, TabRowActions } from './TabRow'
-
-const NO_RETUNING = 'no-retuning'
 
 /** Rows added at a time as the list is scrolled */
 const PAGE_SIZE = 60
@@ -80,7 +76,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   const [selection, setSelection] = useState<string[] | null>(null)
   const online = useConnection((s) => s.online)
   const onDevice = useOfflineTabs((s) => s.byId)
-  const guitarTuning = useToolTuning((s) => s.pitches)
   const [capoFilter, setCapoFilter] = useState('')
   // Store regular File object for Web, and path for Electron
   const [uploadQueue, setUploadQueue] = useState<{ file: File; path: string }[]>([])
@@ -219,7 +214,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     try {
       const settings = await api.getSettings()
       if (settings) {
-        if (settings.defaultSortMode) setSortMode(settings.defaultSortMode)
+        // "tuning" was a way to sort for a short time, and may still be saved
+        const sort = settings.defaultSortMode as string
+        if (sort) setSortMode(sort === 'tuning' ? 'alpha' : settings.defaultSortMode)
         if (settings.defaultTuning) {
           const norm =
             /^standard(?:\s+tuning)?$/i.test(settings.defaultTuning.trim()) ||
@@ -740,9 +737,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       }
 
       // 5. Tuning Filter
-      if (selectedTuning === NO_RETUNING) {
-        if (retuningFor(tab, guitarTuning) !== 0) return false
-      } else if (selectedTuning) {
+      if (selectedTuning) {
         const tabTuning = (tab.attributes?.tuning || '').trim()
         const normalizedTabTuning =
           /^standard(?:\s+tuning)?$/i.test(tabTuning) || /^stamdadd(?:\s+tuning)?$/i.test(tabTuning)
@@ -828,12 +823,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             artistA.localeCompare(artistB, undefined, { sensitivity: 'base' }) ||
             nameA.localeCompare(nameB)
           )
-        } else if (sortMode === 'tuning') {
-          return (
-            retuningFor(a, guitarTuning) - retuningFor(b, guitarTuning) ||
-            (a.attributes?.tuning || '').localeCompare(b.attributes?.tuning || '') ||
-            a.name.localeCompare(b.name)
-          )
         } else {
           // Alphabetical fallback
           const nameA = a.attributes?.displayName || a.name
@@ -854,8 +843,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     capoFilter,
     sortConfig,
     fileTypeFilter,
-    sortMode,
-    guitarTuning
+    sortMode
   ])
 
   const filteredTabs = filteredAndSortedTabs
@@ -1391,11 +1379,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                     isClearable={false}
                     placeholder="Tuning..."
                     value={
-                      selectedTuning === NO_RETUNING
-                        ? { value: NO_RETUNING, label: 'No retuning needed' }
-                        : selectedTuning
-                          ? { value: selectedTuning, label: selectedTuning }
-                          : { value: '', label: 'All Tunings' }
+                      selectedTuning
+                        ? { value: selectedTuning, label: selectedTuning }
+                        : { value: '', label: 'All Tunings' }
                     }
                     onChange={(selected) => {
                       const val = (selected as { value: string; label: string })?.value || ''
@@ -1403,7 +1389,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                     }}
                     options={[
                       { value: '', label: 'All Tunings' },
-                      { value: NO_RETUNING, label: 'No retuning needed' },
                       ...availableTunings.map((t) => ({ value: t, label: t }))
                     ]}
                     styles={getDarkSelectStyles({
@@ -1455,8 +1440,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       { value: 'time', label: 'Practice Time' },
                       { value: 'played', label: 'Play Count' },
                       { value: 'alpha', label: 'A-Z' },
-                      { value: 'artist', label: 'Artist' },
-                      { value: 'tuning', label: 'Closest Tuning' }
+                      { value: 'artist', label: 'Artist' }
                     ].find((o) => o.value === sortMode) || { value: 'recent', label: 'Recent' }
                   }
                   onChange={(selected) => {
@@ -1472,8 +1456,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                     { value: 'time', label: 'Practice Time' },
                     { value: 'played', label: 'Play Count' },
                     { value: 'alpha', label: 'A-Z' },
-                    { value: 'artist', label: 'Artist' },
-                    { value: 'tuning', label: 'Closest Tuning' }
+                    { value: 'artist', label: 'Artist' }
                   ]}
                   styles={getDarkSelectStyles({
                     compact: true,
@@ -1507,10 +1490,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 />
               </div>
 
-              {(selectedTuning === NO_RETUNING || sortMode === 'tuning') && (
-                <TuningPicker label="My guitar is tuned to" />
-              )}
-
               {/* Reset/Clear All Filters Button */}
               {activeFilterCount > 0 && (
                 <button type="button" className="clear-filters-btn" onClick={clearFilters}>
@@ -1522,12 +1501,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           </div>
         </div>
 
-        {!searchQuery && !selection && activeFilterCount === 0 && (
-          <>
-            {activeCategory === 'all' && <ContinueStrip tabs={tabs} />}
-            {activeCategory === 'learning' && <PlanPanel tabs={tabs} />}
-          </>
-        )}
+        {activeCategory === 'all' && <ContinueStrip tabs={tabs} />}
+        {activeCategory === 'learning' && <PlanPanel tabs={tabs} />}
 
         {filteredTabs.length === 0 ? (
           <div

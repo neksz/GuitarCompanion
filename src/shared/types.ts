@@ -38,7 +38,7 @@ export interface IStorageStatus {
   used: number
 }
 
-export type SortMode = 'alpha' | 'created' | 'recent' | 'played' | 'time' | 'artist' | 'tuning'
+export type SortMode = 'alpha' | 'created' | 'recent' | 'played' | 'time' | 'artist'
 
 export interface ISettings {
   defaultSortMode: SortMode

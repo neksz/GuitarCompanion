@@ -66,19 +66,21 @@ const List: React.FC<{ items: Shortcut[] }> = ({ items }) => (
 export const ShortcutsModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
   const kind = useViewerStore((s) => s.active?.kind)
   return (
-    <Modal label="Keyboard shortcuts" onClose={onClose} width={480}>
+    <Modal label="Keyboard shortcuts" onClose={onClose} width={kind ? 480 : 980}>
       <div className="modal-header">
         <h3 className="modal-title">Keyboard shortcuts</h3>
       </div>
-      <div className="modal-body">
+      <div className={`modal-body ${kind ? '' : 'shortcut-columns'}`}>
         {(kind ? [kind] : (['gp', 'pdf', 'txt'] as const)).map((k) => (
           <section key={k}>
             <h4 className="shortcut-title">{TITLES[k]}</h4>
             <List items={IN_TABS[k]} />
           </section>
         ))}
-        <h4 className="shortcut-title">Everywhere</h4>
-        <List items={kind === 'gp' ? EVERYWHERE.slice(1) : EVERYWHERE} />
+        <section>
+          <h4 className="shortcut-title">Everywhere</h4>
+          <List items={kind === 'gp' ? EVERYWHERE.slice(1) : EVERYWHERE} />
+        </section>
       </div>
       <div className="modal-actions">
         <button type="button" className="btn btn-quiet" onClick={onClose}>

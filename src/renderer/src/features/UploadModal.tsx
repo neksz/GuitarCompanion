@@ -229,7 +229,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       <Modal
         label={isEditMode ? 'Edit tab details' : 'Upload details'}
         onClose={previewOpen ? () => setIsPreviewFullscreen(false) : onCancel}
-        width={hasPdfPreview ? 700 : 420}
+        width={hasPdfPreview ? 1000 : 720}
         closeOnBackdrop={false}
         locked={hasUnsavedWork && !previewOpen}
       >
@@ -320,138 +320,86 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               )}
             </div>
 
-            <div style={{ marginBottom: 20 }}>
-              <label style={{ display: 'block', color: '#aaa', marginBottom: 6, fontSize: 14 }}>
-                File Name
-              </label>
-              <div style={{ display: 'flex', alignItems: 'stretch' }}>
+            <form onSubmit={handleSubmit} className="wide-form">
+              <div className="field">
+                <label className="field-label" htmlFor="tab-file-name">
+                  File Name
+                </label>
+                <div className={`name-input ${isDuplicate ? 'invalid' : ''}`}>
+                  <input
+                    id="tab-file-name"
+                    type="text"
+                    value={currentFileName}
+                    onChange={(e) => setCurrentFileName(e.target.value)}
+                    placeholder="Enter file name"
+                    className="field-input"
+                  />
+                  <span>{fileExtension}</span>
+                </div>
+              </div>
+
+              <div className="field">
+                <label className="field-label" htmlFor="tab-display-name">
+                  Display Name (Optional)
+                </label>
                 <input
+                  id="tab-display-name"
                   type="text"
-                  value={currentFileName}
-                  onChange={(e) => setCurrentFileName(e.target.value)}
-                  placeholder="Enter file name"
-                  style={{
-                    flex: 1,
-                    minWidth: 0,
-                    padding: '10px',
-                    backgroundColor: '#2b2b36',
-                    border: '1px solid ' + (isDuplicate ? '#f44336' : '#444'),
-                    borderRight: 'none',
-                    borderTopLeftRadius: 4,
-                    borderBottomLeftRadius: 4,
-                    color: '#fff',
-                    fontSize: 14,
-                    boxSizing: 'border-box'
-                  }}
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                  placeholder="Shown instead of the file name"
+                  className="field-input"
                 />
+              </div>
+
+              {isDuplicate && (
                 <div
+                  className="full-row"
                   style={{
-                    padding: '10px 12px',
-                    backgroundColor: '#2b2b36',
-                    border: '1px solid ' + (isDuplicate ? '#f44336' : '#444'),
-                    borderLeft: '1px dashed #444',
-                    borderTopRightRadius: 4,
-                    borderBottomRightRadius: 4,
+                    background: 'rgba(244, 67, 54, 0.15)',
+                    border: '1px solid #f44336',
+                    borderRadius: 6,
+                    padding: '10px 14px',
                     display: 'flex',
                     alignItems: 'center',
-                    color: '#888',
-                    fontSize: 14,
-                    userSelect: 'none'
+                    gap: 10
                   }}
                 >
-                  {fileExtension}
+                  <span style={{ color: '#f44336', fontSize: 16 }}>⚠️</span>
+                  <span style={{ color: '#f44336', fontSize: 13 }}>
+                    A file with this name already exists. Please rename it or choose a different
+                    file.
+                  </span>
                 </div>
+              )}
+
+              <div className="field">
+                <label className="field-label" htmlFor="tab-artist">
+                  Artist
+                </label>
+                <input
+                  id="tab-artist"
+                  type="text"
+                  value={artist}
+                  onChange={(e) => setArtist(e.target.value)}
+                  placeholder="Optional"
+                  className="field-input"
+                />
               </div>
-            </div>
 
-            <div style={{ marginBottom: 20 }}>
-              <label style={{ display: 'block', color: '#aaa', marginBottom: 6, fontSize: 14 }}>
-                Display Name (Optional)
-              </label>
-              <input
-                type="text"
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Enter display name (shown in list)"
-                className="field-input"
-              />
-              <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>
-                This name will be shown in the UI instead of the file name.
-              </div>
-            </div>
-
-            <div style={{ marginBottom: 20 }}>
-              <label
-                htmlFor="tab-artist"
-                style={{ display: 'block', color: '#aaa', marginBottom: 6, fontSize: 14 }}
-              >
-                Artist
-              </label>
-              <input
-                id="tab-artist"
-                type="text"
-                value={artist}
-                onChange={(e) => setArtist(e.target.value)}
-                placeholder="Optional"
-                className="field-input"
-              />
-            </div>
-
-            {isDuplicate && (
-              <div
-                style={{
-                  background: 'rgba(244, 67, 54, 0.15)',
-                  border: '1px solid #f44336',
-                  borderRadius: 6,
-                  padding: '10px 14px',
-                  marginBottom: 16,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 10
-                }}
-              >
-                <span style={{ color: '#f44336', fontSize: 16 }}>⚠️</span>
-                <span style={{ color: '#f44336', fontSize: 13 }}>
-                  A file with this name already exists. Please rename it or choose a different file.
-                </span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit}>
-              <div style={{ marginBottom: 16 }}>
-                <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>
-                  <label style={{ color: '#aaa', fontSize: 14 }}>Tuning</label>
-                  {isGpFile && (
-                    <span
-                      style={{
-                        fontSize: 11,
-                        color: '#bb86fc',
-                        marginLeft: 8,
-                        background: 'rgba(187, 134, 252, 0.12)',
-                        padding: '2px 6px',
-                        borderRadius: 4,
-                        fontWeight: 500
-                      }}
-                    >
-                      ⚡ Auto-detected from GP
-                    </span>
-                  )}
+              <div className="field">
+                <div className="field-head">
+                  <label className="field-label" htmlFor="tab-tuning">
+                    Tuning
+                  </label>
+                  {isGpFile && <span className="auto-badge">⚡ From the file</span>}
                 </div>
                 <select
+                  id="tab-tuning"
                   value={tuning}
                   onChange={(e) => setTuning(e.target.value)}
                   disabled={isGpFile}
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    backgroundColor: isGpFile ? '#22222c' : '#2b2b36',
-                    border: '1px solid #444',
-                    borderRadius: 4,
-                    color: isGpFile ? '#bb86fc' : '#fff',
-                    boxSizing: 'border-box',
-                    cursor: isGpFile ? 'not-allowed' : 'pointer',
-                    opacity: isGpFile ? 0.9 : 1
-                  }}
+                  className="field-input"
                 >
                   <option value="">Select Tuning...</option>
                   <option value="Standard">Standard (E A D G B E)</option>
@@ -484,40 +432,20 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                     type="text"
                     placeholder="Enter custom tuning"
                     onChange={(e) => setTuning(e.target.value)}
-                    style={{
-                      marginTop: 8,
-                      width: '100%',
-                      padding: '10px',
-                      backgroundColor: '#2b2b36',
-                      border: '1px solid #444',
-                      borderRadius: 4,
-                      color: '#fff',
-                      boxSizing: 'border-box'
-                    }}
+                    className="field-input"
                   />
                 )}
               </div>
 
-              <div style={{ marginBottom: 16 }}>
-                <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>
-                  <label style={{ color: '#aaa', fontSize: 14 }}>Capo Position</label>
-                  {isGpFile && (
-                    <span
-                      style={{
-                        fontSize: 11,
-                        color: '#bb86fc',
-                        marginLeft: 8,
-                        background: 'rgba(187, 134, 252, 0.12)',
-                        padding: '2px 6px',
-                        borderRadius: 4,
-                        fontWeight: 500
-                      }}
-                    >
-                      ⚡ Auto-detected from GP
-                    </span>
-                  )}
+              <div className="field third">
+                <div className="field-head">
+                  <label className="field-label" htmlFor="tab-capo">
+                    Capo Position
+                  </label>
+                  {isGpFile && <span className="auto-badge">⚡ From the file</span>}
                 </div>
                 <input
+                  id="tab-capo"
                   type="number"
                   min="0"
                   max="12"
@@ -525,40 +453,21 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   onChange={(e) => setCapo(e.target.value === '' ? '' : Number(e.target.value))}
                   disabled={isGpFile}
                   placeholder="0 (No Capo)"
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    backgroundColor: isGpFile ? '#22222c' : '#2b2b36',
-                    border: '1px solid #444',
-                    borderRadius: 4,
-                    color: isGpFile ? '#bb86fc' : '#fff',
-                    boxSizing: 'border-box',
-                    cursor: isGpFile ? 'not-allowed' : 'text',
-                    opacity: isGpFile ? 0.9 : 1
-                  }}
+                  className="field-input"
                 />
               </div>
 
-              <div style={{ marginBottom: 16 }}>
-                <div style={{ display: 'flex', alignItems: 'center', marginBottom: 6 }}>
-                  <label style={{ color: '#aaa', fontSize: 14 }}>Tempo (BPM)</label>
+              <div className="field third">
+                <div className="field-head">
+                  <label className="field-label" htmlFor="tab-tempo">
+                    Tempo (BPM)
+                  </label>
                   {isGpFile && suggestedAttributes?.tempo !== undefined && !initialAttributes && (
-                    <span
-                      style={{
-                        fontSize: 11,
-                        color: '#bb86fc',
-                        marginLeft: 8,
-                        background: 'rgba(187, 134, 252, 0.12)',
-                        padding: '2px 6px',
-                        borderRadius: 4,
-                        fontWeight: 500
-                      }}
-                    >
-                      ⚡ Auto-detected from GP
-                    </span>
+                    <span className="auto-badge">⚡ From the file</span>
                   )}
                 </div>
                 <input
+                  id="tab-tempo"
                   type="number"
                   min="30"
                   max="300"
@@ -569,11 +478,12 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 />
               </div>
 
-              <div style={{ marginBottom: 16 }}>
-                <label style={{ display: 'block', color: '#aaa', marginBottom: 6, fontSize: 14 }}>
+              <div className="field third">
+                <label className="field-label" htmlFor="tab-status">
                   Status
                 </label>
                 <select
+                  id="tab-status"
                   value={status}
                   onChange={(e) =>
                     setStatus(e.target.value as 'To Learn' | 'Learning' | 'Learned' | 'None')
@@ -588,7 +498,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               </div>
 
               {/* Tags Section */}
-              <div style={{ marginBottom: 20 }}>
+              <div className="full-row">
                 <div
                   style={{
                     display: 'flex',
@@ -834,26 +744,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 </div>
               </div>
 
-              <div
-                style={{
-                  marginBottom: 24,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="full-row favorite-row">
+                <label className="check-row">
                   <input
                     type="checkbox"
-                    id="fav"
                     checked={isFavorite}
                     onChange={(e) => setIsFavorite(e.target.checked)}
-                    style={{ width: 16, height: 16 }}
                   />
-                  <label htmlFor="fav" style={{ color: '#fff', cursor: 'pointer' }}>
-                    Mark as Favorite
-                  </label>
-                </div>
+                  Mark as Favorite
+                </label>
 
                 {isEditMode && initialAttributes && (initialAttributes.secondsPlayed || 0) > 0 && (
                   <button
@@ -879,7 +778,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 )}
               </div>
 
-              <div className="modal-actions in-form">
+              <div className="modal-actions in-form full-row">
                 <button type="button" onClick={onCancel} className="btn btn-quiet">
                   {batchProgress && batchProgress.total > 1 ? 'Cancel All' : 'Cancel'}
                 </button>

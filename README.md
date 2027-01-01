@@ -85,7 +85,7 @@ It uses your own MEGA cloud storage for synchronization and backups. All tabs an
 ### 🔎 Search, Filter & Sort
 
 - **Instant Search**: Search by song title, artist, or filename.
-- **Multi-Filter**: Filter by file type (`PDF`, `Guitar Pro`, `Text`), learning status, tuning (also "no retuning needed"), or capo position.
+- **Multi-Filter**: Filter by file type (`PDF`, `Guitar Pro`, `Text`), learning status, tuning, or capo position.
 - **Edit Several Tabs at Once**: Status, tuning, tags, setlists and offline use.
 - **Sorting Options**:
   - Alphabetical (A–Z / Z–A)
@@ -93,7 +93,7 @@ It uses your own MEGA cloud storage for synchronization and backups. All tabs an
   - Most Played (Times opened)
   - Recently Accessed
   - Date Added / Created
-  - Artist, or closest tuning to your guitar
+  - Artist
 
 ---
 

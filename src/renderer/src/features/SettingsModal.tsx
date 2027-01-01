@@ -79,6 +79,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     <Modal
       label="Settings"
       onClose={onClose}
+      width={720}
       locked={saving || settings !== savedSettings || idleMinutes !== getIdleMinutes()}
     >
       <div className="modal-header">
@@ -88,7 +89,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </button>
       </div>
 
-      <div className="modal-body">
+      <div className="modal-body wide-form">
         <div className="field">
           <label className="field-label">Default Sort Mode</label>
           <select
@@ -107,7 +108,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             <option value="recent">Recently Accessed</option>
             <option value="created">Recently Added</option>
             <option value="artist">Artist</option>
-            <option value="tuning">Closest Tuning</option>
           </select>
         </div>
 
@@ -176,7 +176,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             />
             <span>Always open tabs in fullscreen</span>
           </label>
-          <small className="field-hint" style={{ marginLeft: 28 }}>
+          <small className="field-hint" style={{ marginLeft: 32 }}>
             Automatically expands PDF and Guitar Pro viewers to fullscreen when opening a tab
           </small>
         </div>
@@ -196,15 +196,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               .sort((a, b) => a - b)
               .map((m) => (
                 <option key={m} value={m}>
-                  After {m} minutes without playing or touching anything
+                  After {m} idle minutes
                 </option>
               ))}
             <option value={0}>Never by itself</option>
           </select>
-          <small className="field-hint">Applies to this device</small>
+          <small className="field-hint">
+            Idle means no playing and no input. Applies to this device
+          </small>
         </div>
 
-        <div className="tool-actions">
+        <div className="tool-actions full-row">
           <button type="button" className="btn btn-quiet btn-small" onClick={onBackup}>
             Backup and import
           </button>
