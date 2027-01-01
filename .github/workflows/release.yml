@@ -47,3 +47,12 @@ jobs:
           name: Windows-Installer
           path: dist/*.exe
           if-no-files-found: warn
+
+      # electron-builder leaves a draft. Published last, so that the app never finds an update
+      # with files missing. Started by hand, this depends on the checkbox.
+      - name: Publish Release
+        if: github.event_name == 'push' || inputs.publish_release
+        shell: bash
+        run: gh release edit "v$(node -p "require('./package.json').version")" --draft=false --latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
