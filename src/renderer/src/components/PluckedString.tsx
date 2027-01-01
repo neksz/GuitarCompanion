@@ -15,27 +15,35 @@ export const PluckedString: React.FC<{ className?: string }> = ({ className = ''
   </svg>
 )
 
-/** Six strings strummed low to high. The app's loading indicator. */
+/** Six strings, still until `ringing`, then strummed low to high. */
+export const Strings: React.FC<{ ringing: boolean }> = ({ ringing }) => (
+  <>
+    {GAUGES.map((gauge, i) => (
+      <svg
+        key={gauge}
+        className={`plucked-string ${ringing ? '' : 'at-rest'}`}
+        viewBox="0 0 200 12"
+        preserveAspectRatio="none"
+        aria-hidden="true"
+        style={
+          {
+            strokeWidth: gauge,
+            '--string-delay': `${i * 55}ms`,
+            '--string-ring': `${1100 - i * 90}ms`
+          } as React.CSSProperties
+        }
+      >
+        <path d={ringing ? 'M0 6 Q100 12 200 6' : 'M0 6 L200 6'} />
+      </svg>
+    ))}
+  </>
+)
+
+/** The app's loading indicator. */
 export const StrumLoader: React.FC<{ label: string; detail?: string }> = ({ label, detail }) => (
   <div className="strum-loader" role="status">
-    <div className="strum-strings" aria-hidden="true">
-      {GAUGES.map((gauge, i) => (
-        <svg
-          key={gauge}
-          className="plucked-string"
-          viewBox="0 0 200 12"
-          preserveAspectRatio="none"
-          style={
-            {
-              strokeWidth: gauge,
-              '--string-delay': `${i * 55}ms`,
-              '--string-ring': `${1100 - i * 90}ms`
-            } as React.CSSProperties
-          }
-        >
-          <path d="M0 6 Q100 12 200 6" />
-        </svg>
-      ))}
+    <div className="strum-strings">
+      <Strings ringing />
     </div>
     <p className="strum-label">{label}</p>
     {detail && <p className="strum-detail">{detail}</p>}

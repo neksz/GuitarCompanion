@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { StrumLoader } from './PluckedString'
+import { Icons } from './Icons'
+import { Strings } from './PluckedString'
 import styles from './Login.module.css'
 
 export const Login: React.FC = () => {
@@ -39,8 +40,15 @@ export const Login: React.FC = () => {
   return (
     <div className={styles.container}>
       <div className={styles.card}>
-        <h1 className={styles.title}>Guitar Companion</h1>
-        <p className={styles.subtitle}>Your tabs, everywhere. Securely via MEGA.</p>
+        <h1 className={styles.title}>
+          <Icons.Music size={28} />
+          Guitar Companion
+        </h1>
+        <p className={styles.subtitle}>Sign in with MEGA to open your tabs.</p>
+
+        <div className={styles.strings}>
+          <Strings ringing={isSubmitting} />
+        </div>
 
         <form onSubmit={handleSubmit} className={styles.form}>
           {!showMfa ? (
@@ -79,28 +87,16 @@ export const Login: React.FC = () => {
                 />
               </div>
 
-              <div style={{ margin: '15px 0', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    cursor: 'pointer',
-                    color: '#fff',
-                    fontSize: 14
-                  }}
-                >
+              <div className={styles.remember}>
+                <label className="check-row">
                   <input
                     type="checkbox"
                     checked={keepLoggedIn}
                     onChange={(e) => setKeepLoggedIn(e.target.checked)}
-                    style={{ width: 16, height: 16, accentColor: '#bb86fc' }}
                   />
                   Save credentials for next time
                 </label>
-                <div style={{ fontSize: 11, color: '#ff8a80', marginLeft: 24, textAlign: 'left' }}>
-                  Leave this off if this is not your device.
-                </div>
+                <p>Leave this off if this is not your device.</p>
               </div>
             </>
           ) : (
@@ -141,21 +137,21 @@ export const Login: React.FC = () => {
               <button
                 type="button"
                 onClick={handleBack}
-                className={styles.button}
-                style={{ background: '#333', marginBottom: '10px' }}
+                className={`btn btn-quiet ${styles.button}`}
+                disabled={isSubmitting}
               >
                 Back to sign in
               </button>
             </>
           )}
 
-          {isSubmitting ? (
-            <StrumLoader label="Connecting to MEGA" />
-          ) : (
-            <button type="submit" className={styles.button}>
-              {showMfa ? 'Verify code' : 'Sign in'}
-            </button>
-          )}
+          <button
+            type="submit"
+            className={`btn btn-primary ${styles.button}`}
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'Connecting to MEGA…' : showMfa ? 'Verify code' : 'Sign in'}
+          </button>
         </form>
 
         {error && !error.includes('EMFAREQUIRED') && error !== 'MFA_REQUIRED' && (

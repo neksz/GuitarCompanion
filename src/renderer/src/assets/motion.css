@@ -117,6 +117,10 @@ label.btn:active {
   animation: string-ring var(--string-ring, 900ms) linear var(--string-delay, 0ms) infinite;
 }
 
+.plucked-string.at-rest path {
+  animation: none !important;
+}
+
 @keyframes string-ring {
   0%,
   100% {
