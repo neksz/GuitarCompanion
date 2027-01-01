@@ -29,7 +29,7 @@ import { useWakeLock } from '../utils/useWakeLock'
 import { api as globalApi } from '../services/api'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { SelectionThumb } from '../components/SelectionThumb'
-import { StrumLoader } from '../components/PluckedString'
+import { Loader } from '../components/Loader'
 import { useIsClosing, usePresence } from '../utils/usePresence'
 import { useSheetDrag } from '../utils/useSheetDrag'
 
@@ -2318,7 +2318,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
         {/* Loading State */}
         {loading && (
           <div className="pdf-state-container">
-            <StrumLoader label="Opening tab" detail="Engraving the score and loading sounds" />
+            <Loader label="Opening tab" detail="Engraving the score and loading sounds" />
           </div>
         )}
 

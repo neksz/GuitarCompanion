@@ -29,7 +29,7 @@ import { useWakeLock } from '../utils/useWakeLock'
 import { Icons } from '../components/Icons'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { SelectionThumb } from '../components/SelectionThumb'
-import { StrumLoader } from '../components/PluckedString'
+import { Loader } from '../components/Loader'
 import { useIsClosing, usePresence } from '../utils/usePresence'
 import { useSheetDrag } from '../utils/useSheetDrag'
 
@@ -270,7 +270,7 @@ const PdfPage: React.FC<PdfPageProps> = ({
           style={{ width: pageDimensions?.width || 340, height: pageDimensions?.height || 480 }}
         >
           <div className="pdf-page-spinner">
-            <StrumLoader label={`Page ${pageNumber}`} />
+            <Loader label={`Page ${pageNumber}`} />
           </div>
         </div>
       )}
@@ -1258,7 +1258,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
         {/* Loading State */}
         {loading && (
           <div className="pdf-state-container">
-            <StrumLoader label="Opening PDF" />
+            <Loader label="Opening PDF" />
           </div>
         )}
 

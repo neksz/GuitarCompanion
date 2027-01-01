@@ -13,7 +13,7 @@ import { DarkSelect, DarkMultiSelect } from '../components/DarkSelect'
 import { getDarkSelectStyles } from '../components/darkSelectStyles'
 import { TabContextMenu } from '../components/TabContextMenu'
 import { Presence } from '../components/Presence'
-import { ScreenPending, StrumLoader } from '../components/PluckedString'
+import { ScreenPending, Loader } from '../components/Loader'
 import { useListFlip } from '../utils/useListFlip'
 import { getFileType } from '../utils/fileType'
 import { releaseBlobUrl } from '../utils/blobUrl'
@@ -1153,7 +1153,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           gap: 10
         }}
       >
-        <StrumLoader label="Loading your library" />
+        <Loader label="Loading your library" />
       </div>
     )
 

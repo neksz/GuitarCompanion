@@ -1,9 +1,8 @@
 /* ==========================================================================
    Motion system, shared dialogs and phone/tablet layout.
 
-   The one expressive idea is the plucked string (see PluckedString.tsx): a fast
-   attack and a damped ring. Everything else stays short and only moves to show
-   what a person's action changed.
+   Everything stays short and only moves to show what a person's action changed.
+   Waiting is shown by one filling line (see Loader.tsx).
    ========================================================================== */
 
 :root {
@@ -97,7 +96,7 @@ label.btn:active {
   outline-offset: 2px;
 }
 
-/* ---------- Plucked strings ---------- */
+/* ---------- Plucked strings, on the start screen ---------- */
 
 .plucked-string {
   display: block;
@@ -158,7 +157,7 @@ label.btn:active {
   }
 }
 
-.strum-loader {
+.loader {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -167,48 +166,40 @@ label.btn:active {
   animation: fade-in var(--dur-base) ease-out 150ms backwards;
 }
 
-.strum-strings {
-  display: grid;
-  gap: 2px;
-  width: 150px;
-  margin-bottom: 14px;
+.loader-track {
+  position: relative;
+  width: 180px;
+  height: 2px;
+  margin-bottom: 16px;
+  background: rgba(187, 134, 252, 0.2);
 }
 
-/* All six ring for the same cycle, so each pass reads as one strum */
-.strum-strings .plucked-string {
-  height: 10px;
-}
-
-.strum-strings .plucked-string path {
-  animation-duration: 1500ms;
-}
-
-.strum-label {
+.loader-label {
   margin: 0;
   font-size: 14px;
   font-weight: 500;
   color: #c9c9d6;
 }
 
-.strum-detail {
+.loader-detail {
   margin: 4px 0 0;
   font-size: 13px;
   color: #8e8ea0;
 }
 
-.gp-viewer-overlay.default .strum-label {
+.gp-viewer-overlay.default .loader-label {
   color: #1a1a24;
 }
 
-.gp-viewer-overlay.default .strum-detail {
+.gp-viewer-overlay.default .loader-detail {
   color: #555566;
 }
 
-.gp-viewer-overlay.sepia .strum-label {
+.gp-viewer-overlay.sepia .loader-label {
   color: #3d3024;
 }
 
-.gp-viewer-overlay.sepia .strum-detail {
+.gp-viewer-overlay.sepia .loader-detail {
   color: #705844;
 }
 
@@ -233,17 +224,39 @@ main > .screen-pending {
   position: absolute;
 }
 
-.screen-pending > div:not(.strum-loader) {
+.screen-pending > div:not(.loader) {
   display: flex;
   gap: 10px;
 }
 
-.row-string {
+.filling-line {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: -6px;
+  bottom: 0;
   z-index: 1;
+  height: 2px;
+  background: var(--accent);
+  pointer-events: none;
+  transform: scaleX(0.92);
+  transform-origin: 0 50%;
+  /* Quick at first, then ever slower, so it never looks finished before it is */
+  transition: transform 9s cubic-bezier(0.08, 0.7, 0.2, 1);
+}
+
+@starting-style {
+  .filling-line {
+    transform: scaleX(0);
+  }
+}
+
+/* Runs on from wherever the line had got to */
+.filling-line[data-done] {
+  opacity: 0;
+  transform: none;
+  transition:
+    transform 110ms ease-out,
+    opacity 70ms linear 110ms;
 }
 
 /* ---------- Sliding selection ---------- */
@@ -1349,7 +1362,11 @@ tbody:has(.tab-row-opening) .tab-row:not(.tab-row-opening) {
     scroll-behavior: auto !important;
   }
 
-  /* Loading still has to look alive: strings breathe instead of vibrating */
+  /* Loading still has to look alive: the line keeps filling, strings breathe instead of vibrating */
+  .filling-line:not([data-done]) {
+    transition-duration: 9s !important;
+  }
+
   .plucked-string path {
     transform: none;
     animation: string-breathe 1600ms ease-in-out infinite alternate !important;

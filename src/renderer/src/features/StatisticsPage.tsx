@@ -34,7 +34,7 @@ import { GpViewer, PdfViewer } from './lazyScreens'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { releaseBlobUrl } from '../utils/blobUrl'
 import { Presence } from '../components/Presence'
-import { PluckedString, ScreenPending } from '../components/PluckedString'
+import { FillingLine, ScreenPending } from '../components/Loader'
 import { SelectionThumb } from '../components/SelectionThumb'
 import styles from './StatisticsPage.module.css'
 
@@ -651,7 +651,7 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
                     </div>
                   </div>
 
-                  {isOpening && <PluckedString className="row-string" />}
+                  <FillingLine active={isOpening} />
 
                   <div className={styles.leaderboardRight}>
                     <div className={styles.statBadge}>

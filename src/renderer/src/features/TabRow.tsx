@@ -1,7 +1,7 @@
 import React, { memo } from 'react'
 import { IGuitarTab } from '../../../shared/types'
 import { Icons } from '../components/Icons'
-import { PluckedString } from '../components/PluckedString'
+import { FillingLine } from '../components/Loader'
 import { getFileType } from '../utils/fileType'
 import { getTagColor } from '../utils/tagUtils'
 
@@ -121,7 +121,7 @@ export const TabRow = memo(function TabRow({
         >
           {getFileIcon(tab.name)}
         </div>
-        {opening && <PluckedString className="row-string" />}
+        <FillingLine active={opening} />
         <div
           style={{
             display: 'flex',

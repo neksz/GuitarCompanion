@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import { Icons } from '../components/Icons'
 import { Modal } from '../components/Modal'
-import { StrumLoader } from '../components/PluckedString'
+import { Loader } from '../components/Loader'
 import { api } from '../services/api'
 import { ISettings } from '../../../shared/types'
 
@@ -58,7 +58,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onSave })
     return (
       <Modal label="Settings" onClose={onClose}>
         <div className="modal-body" style={{ padding: 40 }}>
-          <StrumLoader label="Loading settings" />
+          <Loader label="Loading settings" />
         </div>
       </Modal>
     )

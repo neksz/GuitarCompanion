@@ -4,7 +4,7 @@ import { Login } from './components/Login'
 import { Sidebar } from './components/Sidebar'
 import { BottomNav } from './components/BottomNav'
 import { Presence } from './components/Presence'
-import { ScreenPending, StrumLoader } from './components/PluckedString'
+import { ScreenPending, Loader } from './components/Loader'
 import { FileBrowser } from './features/FileBrowser'
 import { StatisticsPage } from './features/lazyScreens'
 import { SettingsModal } from './features/SettingsModal'
@@ -142,7 +142,7 @@ const AppContent: React.FC = () => {
           color: '#fff'
         }}
       >
-        <StrumLoader label="Tuning up" />
+        <Loader label="Tuning up" />
       </div>
     )
   }
