@@ -37,6 +37,8 @@ import { useSheetDrag } from '../utils/useSheetDrag'
 const COMPACT_WIDTH = 1024
 /** A phone on its side: fit pages to the width and scroll, a whole page would be unreadable. */
 const SHORT_HEIGHT = 480
+/** iOS Safari shows a blank page for canvases above about 16.7 million pixels. */
+const MAX_CANVAS_PIXELS = 16_000_000
 
 interface PdfViewerProps {
   url: string
@@ -93,6 +95,22 @@ const PdfPage: React.FC<PdfPageProps> = ({
   )
   const renderTaskRef = useRef<ReturnType<pdfjsLib.PDFPageProxy['render']> | null>(null)
 
+  // In scroll mode every page is in the DOM, but only the ones near the screen hold a drawing:
+  // a full-size canvas is 10 MB or more, so a long songbook would use hundreds.
+  const cardRef = useRef<HTMLDivElement | null>(null)
+  const [nearScreen, setNearScreen] = useState(false)
+  const shouldDraw = layout !== 'scroll' || nearScreen
+  useEffect(() => {
+    const card = cardRef.current
+    if (layout !== 'scroll' || !card) return
+    const observer = new IntersectionObserver(
+      (entries) => setNearScreen(entries[entries.length - 1].isIntersecting),
+      { root: card.closest('.pdf-viewer-body'), rootMargin: '100% 0px' }
+    )
+    observer.observe(card)
+    return () => observer.disconnect()
+  }, [layout])
+
   useEffect(() => {
     let isMounted = true
 
@@ -147,7 +165,12 @@ const PdfPage: React.FC<PdfPageProps> = ({
         const finalScale = autoScale * zoom
 
         // Sharp rendering using device pixel ratio
-        const dpr = Math.min(window.devicePixelRatio || 1, 2.5)
+        const size = page.getViewport({ scale: finalScale, rotation })
+        const dpr = Math.min(
+          window.devicePixelRatio || 1,
+          2.5,
+          Math.sqrt(MAX_CANVAS_PIXELS / (size.width * size.height))
+        )
         const viewport = page.getViewport({ scale: finalScale * dpr, rotation })
         const displayWidth = Math.round(viewport.width / dpr)
         const displayHeight = Math.round(viewport.height / dpr)
@@ -156,6 +179,12 @@ const PdfPage: React.FC<PdfPageProps> = ({
 
         const canvas = canvasRef.current
         if (!canvas) return
+
+        if (!shouldDraw) {
+          canvas.width = 0 // frees the pixels; the card keeps its size
+          canvas.height = 0
+          return
+        }
 
         canvas.width = viewport.width
         canvas.height = viewport.height
@@ -214,17 +243,28 @@ const PdfPage: React.FC<PdfPageProps> = ({
         }
       }
     }
-  }, [pdf, pageNumber, zoom, rotation, containerHeight, containerWidth, layout, onRenderSuccess])
+  }, [
+    pdf,
+    pageNumber,
+    zoom,
+    rotation,
+    containerHeight,
+    containerWidth,
+    layout,
+    onRenderSuccess,
+    shouldDraw
+  ])
 
   return (
     <div
+      ref={cardRef}
       className={`pdf-page-card ${colorMode}`}
       style={{
         width: pageDimensions ? `${pageDimensions.width}px` : 'auto',
         minHeight: pageDimensions ? `${pageDimensions.height}px` : '320px'
       }}
     >
-      {loading && (
+      {loading && shouldDraw && (
         <div
           className="pdf-page-skeleton"
           style={{ width: pageDimensions?.width || 340, height: pageDimensions?.height || 480 }}
@@ -456,12 +496,13 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
   // Load PDF Document
   useEffect(() => {
     let isMounted = true
+    let loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null
 
     const loadPdf = async (): Promise<void> => {
       setLoading(true)
       setError(null)
       try {
-        const loadingTask = pdfjsLib.getDocument({
+        loadingTask = pdfjsLib.getDocument({
           url,
           cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.530/cmaps/',
           cMapPacked: true
@@ -475,8 +516,8 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
           setLoading(false)
         }
       } catch (err: unknown) {
-        console.error('[PdfViewer] Failed to load PDF:', err)
         if (isMounted) {
+          console.error('[PdfViewer] Failed to load PDF:', err)
           setError(
             'Could not load this PDF document. The file format or content might be corrupted.'
           )
@@ -489,6 +530,8 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
 
     return () => {
       isMounted = false
+      // Also stops the document's web worker, which otherwise lives until the app is closed
+      loadingTask?.destroy().catch(() => {})
     }
   }, [url])
 

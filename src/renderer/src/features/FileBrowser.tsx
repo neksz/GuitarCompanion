@@ -15,6 +15,7 @@ import { Presence } from '../components/Presence'
 import { ScreenPending, StrumLoader } from '../components/PluckedString'
 import { useListFlip } from '../utils/useListFlip'
 import { getFileType } from '../utils/fileType'
+import { releaseBlobUrl } from '../utils/blobUrl'
 import { TabRow, TabRowActions } from './TabRow'
 
 /** Rows added at a time as the list is scrolled */
@@ -697,6 +698,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   const handleClosePdfViewer = async (elapsedSeconds?: number): Promise<void> => {
     useMetronomeStore.getState().stop()
     const activeTab = pdfViewerTab
+    releaseBlobUrl(pdfViewerUrl)
     setPdfViewerUrl(null)
     setPdfViewerName('')
     setPdfViewerTab(null)
@@ -732,6 +734,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   const handleCloseGpViewer = async (elapsedSeconds?: number): Promise<void> => {
     useMetronomeStore.getState().stop()
     const activeTab = gpViewerTab
+    releaseBlobUrl(gpViewerData)
     setGpViewerData(null)
     setGpViewerName('')
     setGpViewerTab(null)

@@ -31,6 +31,7 @@ import { IPlaySession, IGuitarTab } from '../../../shared/types'
 import { api } from '../services/api'
 import { GpViewer, PdfViewer } from './lazyScreens'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
+import { releaseBlobUrl } from '../utils/blobUrl'
 import { Presence } from '../components/Presence'
 import { PluckedString, ScreenPending } from '../components/PluckedString'
 import { SelectionThumb } from '../components/SelectionThumb'
@@ -267,6 +268,7 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
   const handleClosePdfViewer = async (elapsedSeconds?: number): Promise<void> => {
     useMetronomeStore.getState().stop()
     const activeTab = pdfViewerTab
+    releaseBlobUrl(pdfViewerUrl)
     setPdfViewerUrl(null)
     setPdfViewerName('')
     setPdfViewerTab(null)
@@ -299,6 +301,7 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
   const handleCloseGpViewer = async (elapsedSeconds?: number): Promise<void> => {
     useMetronomeStore.getState().stop()
     const activeTab = gpViewerTab
+    releaseBlobUrl(gpViewerData)
     setGpViewerData(null)
     setGpViewerName('')
     setGpViewerTab(null)
