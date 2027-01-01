@@ -5,6 +5,7 @@ import { ConfirmationModal } from './ConfirmationModal'
 import { preloadScreens } from './lazyScreens'
 import { Icons } from '../components/Icons'
 import { api } from '../services/api'
+import { capoOptions, type ISelectOption } from '../components/selectOptions'
 import { showError } from '../services/dialogs'
 import { LIBRARY_CHANGED, useConnection } from '../services/connection'
 import { openTab, useViewerStore } from '../services/viewerStore'
@@ -226,7 +227,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               : settings.defaultTuning
           setSelectedTuning(norm)
         }
-        if (settings.defaultCapo !== undefined) setCapoFilter(settings.defaultCapo.toString())
+        setCapoFilter(settings.defaultCapo?.toString() ?? '')
         if (settings.defaultFileType) setFileTypeFilter(settings.defaultFileType)
         if (settings.defaultStatusFilter && Array.isArray(settings.defaultStatusFilter)) {
           setSelectedStatuses(settings.defaultStatusFilter)
@@ -659,6 +660,13 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   }
 
   // Extract unique tunings from current tabs, always ensuring 'Standard' is the first option
+  // The chosen one stays in the list when no tab has it, or it could not be seen or changed
+  const availableCapos = React.useMemo(() => {
+    const used = tabs.map((t) => t.attributes?.capo ?? 0)
+    if (capoFilter !== '') used.push(Number(capoFilter))
+    return [...new Set(used)].sort((a, b) => a - b)
+  }, [tabs, capoFilter])
+
   const availableTunings = React.useMemo(() => {
     const tunings = new Set(
       tabs
@@ -722,7 +730,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
       // 2. Capo Filter
       if (capoFilter !== '') {
-        if (capo !== Number(capoFilter)) return false
+        if ((capo ?? 0) !== Number(capoFilter)) return false
       }
 
       // 3. Category Filter (Sidebar)
@@ -1466,30 +1474,24 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 />
               </div>
 
-              {/* Capo Filter Input */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                <span style={{ fontSize: 12, color: '#888' }}>Capo:</span>
-                <input
-                  type="number"
-                  min="0"
-                  max="12"
-                  placeholder="#"
-                  value={capoFilter}
-                  onChange={(e) => setCapoFilter(e.target.value)}
-                  className="no-spin"
-                  style={{
-                    width: 32,
-                    height: 34,
-                    background: '#22222c',
-                    border: '1px solid ' + (capoFilter ? '#bb86fc' : 'rgba(255, 255, 255, 0.12)'),
-                    borderRadius: 8,
-                    color: '#fff',
-                    fontSize: 12,
-                    textAlign: 'center',
-                    boxSizing: 'border-box'
-                  }}
-                />
-              </div>
+              {/* Capo Dropdown */}
+              {availableCapos.length > 1 && (
+                <div style={{ minWidth: 115, maxWidth: 140, flex: '0 1 auto' }}>
+                  <DarkSelect
+                    aria-label="Capo"
+                    isClearable={false}
+                    value={capoOptions(availableCapos).find((o) => o.value === capoFilter)}
+                    onChange={(selected) =>
+                      setCapoFilter((selected as ISelectOption | null)?.value ?? '')
+                    }
+                    options={capoOptions(availableCapos)}
+                    styles={getDarkSelectStyles({
+                      compact: true,
+                      accentColor: '#03dac6'
+                    })}
+                  />
+                </div>
+              )}
 
               {/* Reset/Clear All Filters Button */}
               {activeFilterCount > 0 && (

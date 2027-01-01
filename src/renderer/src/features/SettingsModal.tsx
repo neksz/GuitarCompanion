@@ -6,8 +6,10 @@ import { api } from '../services/api'
 import { getIdleMinutes, setIdleMinutes } from '../services/practiceTimer'
 import { ISettings } from '../../../shared/types'
 import { SelectField } from '../components/SelectField'
+import { capoOptions } from '../components/selectOptions'
 import { showError } from '../services/dialogs'
 
+const CAPO_OPTIONS = capoOptions(Array.from({ length: 13 }, (_, capo) => capo))
 const SORT_OPTIONS = [
   { value: 'alpha', label: 'Alphabetical (A-Z)' },
   { value: 'time', label: 'Practice Time (Most Time)' },
@@ -133,19 +135,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div className="field">
           <label className="field-label">Default Capo Filter</label>
-          <input
-            type="number"
-            min="0"
-            max="12"
-            placeholder="e.g. 0"
-            value={settings.defaultCapo === undefined ? '' : settings.defaultCapo}
-            onChange={(e) => {
-              const val = e.target.value === '' ? undefined : Number(e.target.value)
-              setSettings({ ...settings, defaultCapo: val })
-            }}
-            className="field-input"
+          <SelectField
+            aria-label="Default capo filter"
+            value={settings.defaultCapo === undefined ? '' : String(settings.defaultCapo)}
+            options={CAPO_OPTIONS}
+            onChange={(capo) =>
+              setSettings({ ...settings, defaultCapo: capo === '' ? undefined : Number(capo) })
+            }
           />
-          <small className="field-hint">Leave empty for no default filter</small>
         </div>
 
         <div className="field">

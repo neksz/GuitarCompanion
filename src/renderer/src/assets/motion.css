@@ -1768,3 +1768,28 @@ tbody:has(.tab-row-opening) .tab-row:not(.tab-row-opening) {
     transform: none !important;
   }
 }
+
+/* ---------- Tooltips ---------- */
+
+.tooltip {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100000;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(280px, calc(100vw - 16px));
+  padding: 6px 10px;
+  border: 1px solid #3f3f4e;
+  border-radius: 8px;
+  background: #2b2b36;
+  color: #eee;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  animation: fade-in var(--dur-fast) ease-out;
+}
