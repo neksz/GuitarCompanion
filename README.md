@@ -17,12 +17,15 @@ It uses your own MEGA cloud storage for synchronization and backups. All tabs an
 
 ### 🎼 Interactive Guitar Pro Player
 
-- **Universal Format Support**: Opens and plays `.gp3`, `.gp4`, `.gp5`, `.gpx`, and modern `.gp` files.
+- **Universal Format Support**: Opens and plays `.gp3`, `.gp4`, `.gp5`, `.gpx`, modern `.gp` files and MusicXML (`.musicxml`, `.mxl`).
 - **Audio Synthesizer & Soundfonts**: Realistic instrument audio playback powered by AlphaTab and custom soundfonts.
 - **Multi-Track Mixing**: Switch between lead guitar, rhythm guitar, bass, drums, keyboards, and vocal lines on the fly.
 - **Practice Controls**:
   - Variable speed playback (from 50% half-speed up to 150% double-speed).
   - Interactive playback timeline scrubbing, seeking, and section navigation.
+  - Saved loops, a speed trainer that gets faster by itself, and a count-in.
+  - Mute, solo and volume for each instrument, and a pitch change to match your guitar.
+  - A small fretboard that shows the notes as they play.
 - **Stage & Night Themes**: Toggle between Light, Dark OLED (Stage), and Warm Sepia reading modes.
 
 ### 📄 Advanced PDF Sheet Music Reader
@@ -35,6 +38,23 @@ It uses your own MEGA cloud storage for synchronization and backups. All tabs an
 - **Page Rotation & Smooth Zoom**: 50% to 250% zoom with quick keyboard shortcuts.
 - **Dark & Sepia Inversion**: Inverted night mode for comfortable low-light stage practice.
 
+- **Auto-Scroll, Sections & Drawing**: Hands-free scrolling, marked sections, and notes drawn on the page without changing the file.
+
+### 📝 Text Tabs
+
+- Open in the app with auto-scroll, text size, themes and practice time.
+
+### 🧰 Tools
+
+- Chord finder, scales and arpeggios, capo helper, and chord loops to improvise over.
+- Metronome with accents, subdivisions, gradual speed-up and silent bars.
+- Ear training, a fretboard quiz, a recorder, and your own audio files at a slower speed.
+
+### 🗓️ Practice Plan
+
+- Routines with timed blocks, setlists, a weekly goal, and learned songs that are due for review.
+- Notes, links, section progress, clean speeds and recordings for each song.
+
 ### 🔍 Smart Tab Analyzer
 
 - **Automatic Metadata Extraction**: Automatically parses uploaded PDFs and Guitar Pro files to detect:
@@ -45,7 +65,7 @@ It uses your own MEGA cloud storage for synchronization and backups. All tabs an
 
 ### 📊 Comprehensive Statistics & Practice Analytics
 
-- **Dedicated Statistics Panel**: Access deep insights into your practice habits directly from the sidebar.
+- **Dedicated Statistics Panel**: Access deep insights into your practice habits directly from the sidebar, with a practice calendar and progress for each song.
 
 ### ⏱️ Practice Tracker
 
@@ -59,16 +79,21 @@ It uses your own MEGA cloud storage for synchronization and backups. All tabs an
 - **2FA / MFA Support**: Secure two-factor authentication login.
 - **Cross-Device Sync**: Keep your library, progress, custom attributes, practice session logs, and settings in sync across all your devices.
 
+- **Offline Tabs**: Recently opened tabs, and those you choose to keep, also open without a connection.
+- **Backup & Import**: Save everything to one zip file and import it again with all details and history.
+
 ### 🔎 Search, Filter & Sort
 
 - **Instant Search**: Search by song title, artist, or filename.
-- **Multi-Filter**: Filter by file type (`PDF`, `Guitar Pro`, `Text`), learning status, tuning, or capo position.
+- **Multi-Filter**: Filter by file type (`PDF`, `Guitar Pro`, `Text`), learning status, tuning (also "no retuning needed"), or capo position.
+- **Edit Several Tabs at Once**: Status, tuning, tags, setlists and offline use.
 - **Sorting Options**:
   - Alphabetical (A–Z / Z–A)
   - Practice Time (Most time practiced)
   - Most Played (Times opened)
   - Recently Accessed
   - Date Added / Created
+  - Artist, or closest tuning to your guitar
 
 ---
 
@@ -115,6 +140,9 @@ npm run dev
 ```bash
 # Run TypeScript compilation check
 npm run typecheck
+
+# Run the tests
+npm test
 
 # Run ESLint validation
 npm run lint

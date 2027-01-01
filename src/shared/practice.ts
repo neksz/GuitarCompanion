@@ -115,6 +115,8 @@ export interface IRoutineBlock {
 export interface IRoutineRecord extends RecordBase {
   kind: 'routine'
   name: string
+  /** Weekdays it is planned for, 0 for Sunday. */
+  days?: number[]
   blocks: IRoutineBlock[]
 }
 

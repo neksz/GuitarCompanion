@@ -11,6 +11,7 @@ import { SettingsModal } from './features/SettingsModal'
 import { BackupModal } from './features/BackupModal'
 import { ShortcutsModal } from './features/ShortcutsModal'
 import { MetronomeModal } from './features/MetronomeModal'
+import { RoutineBar } from './features/plan/RoutineBar'
 import { TabViewerHost } from './features/TabViewerHost'
 import { goTo, useNavigation } from './services/navigation'
 import { useViewerStore } from './services/viewerStore'
@@ -116,6 +117,7 @@ const MainLayout: React.FC = () => {
       <BottomNav activeTab={activeCategory} setActiveTab={goTo} />
 
       <TabViewerHost />
+      <RoutineBar />
 
       <Presence>
         {isSettingsOpen && (

@@ -18,7 +18,10 @@ import {
   RefreshCw,
   TrendingUp,
   BarChart3,
-  Menu
+  CalendarDays,
+  ListChecks,
+  Menu,
+  Trash2
 } from 'lucide-react'
 import {
   playSessionService,
@@ -27,7 +30,12 @@ import {
   IOverallStats,
   ISongLeaderboardEntry
 } from '../services/PlaySessionService'
-import { IPlaySession } from '../../../shared/types'
+import { IGuitarTab, IPlaySession } from '../../../shared/types'
+import { isOtherPractice } from '../../../shared/planning'
+import { Presence } from '../components/Presence'
+import { PracticeCalendar } from './plan/PracticeCalendar'
+import { LogPracticeModal } from './plan/SmallForms'
+import { SongProgress } from './plan/SongProgress'
 import { api } from '../services/api'
 import { LIBRARY_CHANGED } from '../services/connection'
 import { openTab, useViewerStore } from '../services/viewerStore'
@@ -91,6 +99,8 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [granularity, setGranularity] = useState<Granularity>('day')
+  const [tabs, setTabs] = useState<IGuitarTab[]>([])
+  const [logOpen, setLogOpen] = useState(false)
   const openingTabId = useViewerStore((s) => s.openingId)
 
   const loadData = async (forceRefresh = true): Promise<void> => {
@@ -117,10 +127,14 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
   useEffect(() => {
     const reload = (): void =>
       void playSessionService.getSessions().then((data) => setSessions(data))
+    const reloadTabs = (): void => void api.getFiles().then(setTabs, () => {})
+    reloadTabs()
     window.addEventListener(LIBRARY_CHANGED, reload)
+    window.addEventListener(LIBRARY_CHANGED, reloadTabs)
     const unsubscribe = playSessionService.store.subscribe(reload)
     return () => {
       window.removeEventListener(LIBRARY_CHANGED, reload)
+      window.removeEventListener(LIBRARY_CHANGED, reloadTabs)
       unsubscribe()
     }
   }, [])
@@ -162,6 +176,14 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
     }
   }
 
+  const logged = useMemo(
+    () =>
+      sessions
+        .filter((s) => isOtherPractice(s.fid || ''))
+        .slice(-5)
+        .reverse(),
+    [sessions]
+  )
   const hasSessions = sessions.length > 0
 
   return (
@@ -316,6 +338,44 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
         </div>
       </section>
 
+      <section className={styles.leaderboardCard}>
+        <div className={styles.leaderboardHeader}>
+          <h2 className={styles.chartTitle}>
+            <CalendarDays size={18} color="#bb86fc" /> Practice Calendar
+          </h2>
+          <button type="button" className="link-btn" onClick={() => setLogOpen(true)}>
+            Log practice without a tab
+          </button>
+        </div>
+        <PracticeCalendar sessions={sessions} />
+        {logged.length > 0 && (
+          <ul className="section-list">
+            {logged.map((s) => (
+              <li key={s.id || s.ts} className="section-item section-row">
+                <span className="section-go" style={{ cursor: 'default' }}>
+                  <span className="section-name">{s.fn}</span>
+                  <span className="section-detail">
+                    {formatSeconds(s.dur)}, {new Date(s.ts).toLocaleDateString()}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn ghost"
+                  aria-label={`Delete ${s.fn}`}
+                  onClick={() => {
+                    if (window.confirm(`Delete "${s.fn}" from your history?`)) {
+                      void playSessionService.removeSession(s)
+                    }
+                  }}
+                >
+                  <Trash2 size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       {/* Charts Grid */}
       <section className={styles.chartsGrid}>
         {/* Chart 1: Practice Time */}
@@ -427,6 +487,15 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
         </div>
       </section>
 
+      <section className={styles.leaderboardCard}>
+        <div className={styles.leaderboardHeader}>
+          <h2 className={styles.chartTitle}>
+            <ListChecks size={18} color="#bb86fc" /> Progress by Song
+          </h2>
+        </div>
+        <SongProgress tabs={tabs} />
+      </section>
+
       {/* Leaderboard Section */}
       {hasSessions ? (
         <section className={styles.leaderboardCard}>
@@ -517,6 +586,8 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
           </p>
         </div>
       )}
+
+      <Presence>{logOpen && <LogPracticeModal onClose={() => setLogOpen(false)} />}</Presence>
 
       <div className={styles.bottomSpacer} />
     </div>

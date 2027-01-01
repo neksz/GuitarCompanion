@@ -23,6 +23,8 @@ import {
   stopKeepingOffline,
   useOfflineTabs
 } from '../services/offlineTabs'
+import { ContinueStrip } from './plan/ContinueStrip'
+import { PlanPanel } from './plan/PlanPanel'
 import { BulkBar } from './BulkBar'
 import { TuningPicker } from './tools/Pickers'
 import { useToolTuning } from './tools/toolTuning'
@@ -1519,6 +1521,13 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             </div>
           </div>
         </div>
+
+        {!searchQuery && !selection && activeFilterCount === 0 && (
+          <>
+            {activeCategory === 'all' && <ContinueStrip tabs={tabs} />}
+            {activeCategory === 'learning' && <PlanPanel tabs={tabs} />}
+          </>
+        )}
 
         {filteredTabs.length === 0 ? (
           <div

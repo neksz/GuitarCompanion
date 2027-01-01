@@ -125,7 +125,14 @@ export function withOffline(remote: IGlobalApi): IGlobalApi {
 
     logout: async () => {
       await remote.logout()
-      await localDb.clear().catch(warn('Clearing this device failed'))
+      try {
+        // The user's audio files are nowhere else. They go when someone else signs in
+        const account = await localDb.get<string>('kv', 'account')
+        await localDb.clear({ keepAudio: true })
+        if (account) await localDb.set('kv', 'account', account)
+      } catch (err) {
+        warn('Clearing this device failed')(err)
+      }
     },
 
     getFiles: async () => {

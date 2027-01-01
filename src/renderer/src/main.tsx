@@ -9,6 +9,7 @@ import { registerServiceWorker } from './registerServiceWorker'
 import './assets/motion.css'
 import './assets/practice.css'
 import './assets/tools.css'
+import './assets/plan.css'
 
 registerServiceWorker()
 

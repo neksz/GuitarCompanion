@@ -5,6 +5,7 @@ import { TUNINGS } from '../../../shared/music'
 import { Loader } from '../components/Loader'
 import { api } from '../services/api'
 import { notifyLibraryChanged } from '../services/connection'
+import { newId, saveRecord, useRecords } from '../services/practiceStore'
 import { keepOffline } from '../services/offlineTabs'
 
 interface BulkBarProps {
@@ -23,6 +24,7 @@ export const BulkBar: React.FC<BulkBarProps> = ({
   onSelectAll,
   onDone
 }) => {
+  const setlists = useRecords('setlist')
   const [newTag, setNewTag] = useState('')
   const [progress, setProgress] = useState<string | null>(null)
   const [message, setMessage] = useState('')
@@ -54,6 +56,18 @@ export const BulkBar: React.FC<BulkBarProps> = ({
       const res = await api.updateAttributes(tab.id, attributes(tab))
       return res.success ? undefined : res.error || 'Could not save'
     })
+  const addToSetlist = (id: string): void => {
+    const known = setlists.find((s) => s.id === id)
+    const setlist = known ?? {
+      id: newId(),
+      kind: 'setlist' as const,
+      name: 'New setlist',
+      fids: []
+    }
+    const fids = [...new Set([...setlist.fids, ...tabs.map((t) => t.id)])]
+    void saveRecord({ ...setlist, fids })
+    setMessage(`Added to "${setlist.name}". Setlists are in the learning list.`)
+  }
   const tagsOf = (tab: IGuitarTab): string[] => tab.attributes?.tags || []
   const usedTags = [...new Set(tabs.flatMap(tagsOf))].sort()
   const nothing = tabs.length === 0
@@ -166,6 +180,23 @@ export const BulkBar: React.FC<BulkBarProps> = ({
               ))}
             </select>
           )}
+          <select
+            className="field-input"
+            aria-label="Add to a setlist"
+            value=""
+            disabled={nothing}
+            onChange={(e) => addToSetlist(e.target.value)}
+          >
+            <option value="" disabled>
+              Add to setlist…
+            </option>
+            {setlists.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+            <option value="new">New setlist</option>
+          </select>
           <button
             type="button"
             className="btn btn-quiet btn-small"

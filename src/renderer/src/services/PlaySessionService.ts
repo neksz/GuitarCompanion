@@ -1,4 +1,5 @@
 import { IPlaySession } from '../../../shared/types'
+import { isOtherPractice, practiceStreaks } from '../../../shared/planning'
 import { mergeSessions, parseSessions } from '../../../shared/practice'
 import { api } from './api'
 import { localDb } from './localDb'
@@ -92,68 +93,16 @@ class PlaySessionService {
 
     let totalSeconds = 0
     const songIdSet = new Set<string>()
-    const activeDaysSet = new Set<string>()
 
     for (const session of sessions) {
       totalSeconds += session.dur || 0
-      if (session.fid) songIdSet.add(session.fid)
-      const dateStr = session.ts ? session.ts.split('T')[0] : ''
-      if (dateStr) activeDaysSet.add(dateStr)
+      if (session.fid && !isOtherPractice(session.fid)) songIdSet.add(session.fid)
     }
 
     const totalPlays = sessions.length
     const avgSessionSeconds = totalPlays > 0 ? Math.round(totalSeconds / totalPlays) : 0
 
-    // Compute streak
-    const sortedDays = Array.from(activeDaysSet).sort()
-    let currentStreak = 0
-    let longestStreak = 0
-    let tempStreak = 0
-
-    if (sortedDays.length > 0) {
-      // Calculate longest streak
-      let prevDate: Date | null = null
-      for (const dayStr of sortedDays) {
-        const currentDate = new Date(dayStr)
-        if (prevDate) {
-          const diffMs = currentDate.getTime() - prevDate.getTime()
-          const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24))
-          if (diffDays === 1) {
-            tempStreak++
-          } else {
-            tempStreak = 1
-          }
-        } else {
-          tempStreak = 1
-        }
-        if (tempStreak > longestStreak) {
-          longestStreak = tempStreak
-        }
-        prevDate = currentDate
-      }
-
-      // Calculate current streak
-      const todayStr = new Date().toISOString().split('T')[0]
-      const yesterdayDate = new Date()
-      yesterdayDate.setDate(yesterdayDate.getDate() - 1)
-      const yesterdayStr = yesterdayDate.toISOString().split('T')[0]
-
-      const hasPlayedToday = activeDaysSet.has(todayStr)
-      const hasPlayedYesterday = activeDaysSet.has(yesterdayStr)
-
-      if (hasPlayedToday || hasPlayedYesterday) {
-        const checkDate = new Date(hasPlayedToday ? todayStr : yesterdayStr)
-        while (true) {
-          const checkStr = checkDate.toISOString().split('T')[0]
-          if (activeDaysSet.has(checkStr)) {
-            currentStreak++
-            checkDate.setDate(checkDate.getDate() - 1)
-          } else {
-            break
-          }
-        }
-      }
-    }
+    const { current: currentStreak, longest: longestStreak } = practiceStreaks(sessions)
 
     return {
       totalSeconds,
@@ -470,6 +419,7 @@ class PlaySessionService {
     const songMap = new Map<string, ISongLeaderboardEntry>()
 
     for (const s of sessions) {
+      if (isOtherPractice(s.fid || '')) continue
       const fid = s.fid || s.fn
       const existing = songMap.get(fid) || {
         fid,

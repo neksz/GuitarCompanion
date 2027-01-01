@@ -48,8 +48,9 @@ export const localDb = {
     run(store, 'readwrite', (s) => s.delete(key)),
   all: <T>(store: StoreName): Promise<T[]> =>
     run(store, 'readonly', (s) => s.getAll() as IDBRequest<T[]>),
-  /** Called when another account signs in, so nothing of one ends up in the other. */
-  clear: async (): Promise<void> => {
-    for (const store of STORES) await run(store, 'readwrite', (s) => s.clear())
+  /** Called when signing out or changing accounts, so nothing of one ends up in the other. */
+  clear: async ({ keepAudio = false } = {}): Promise<void> => {
+    const stores = keepAudio ? STORES.filter((s) => s !== 'audio') : STORES
+    for (const store of stores) await run(store, 'readwrite', (s) => s.clear())
   }
 }
