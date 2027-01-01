@@ -4,7 +4,8 @@ import type { IGuitarTab } from '../../../../shared/types'
 import type { ISetlistRecord } from '../../../../shared/practice'
 import { Modal } from '../../components/Modal'
 import { newId, saveRecord } from '../../services/practiceStore'
-import { moveItem, titleOf } from './planHelpers'
+import { titleOf } from '../../../../shared/tabName'
+import { moveItem } from './planHelpers'
 import { SelectField } from '../../components/SelectField'
 
 export const SetlistEditor: React.FC<{

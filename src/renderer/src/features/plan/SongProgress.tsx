@@ -3,7 +3,7 @@ import type { IGuitarTab } from '../../../../shared/types'
 import { bestSpeed, type ISpeedEntry, type SectionProgress } from '../../../../shared/practice'
 import { useRecords } from '../../services/practiceStore'
 import { openTab } from '../../services/viewerStore'
-import { titleOf } from './planHelpers'
+import { titleOf } from '../../../../shared/tabName'
 
 const STAGES: { id: SectionProgress; label: string }[] = [
   { id: 'memorized', label: 'memorized' },

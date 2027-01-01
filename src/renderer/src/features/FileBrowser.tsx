@@ -9,6 +9,7 @@ import { api } from '../services/api'
 import { capoOptions, type ISelectOption } from '../components/selectOptions'
 import { showError } from '../services/dialogs'
 import { LIBRARY_CHANGED, useConnection } from '../services/connection'
+import { forgetDisplayName, withDisplayNames } from '../services/displayNames'
 import { openTab, useViewerStore } from '../services/viewerStore'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { extractAllTags, getTagColor } from '../utils/tagUtils'
@@ -20,6 +21,7 @@ import { Loader } from '../components/Loader'
 import { useListFlip } from '../utils/useListFlip'
 import { getFileType } from '../../../shared/fileType'
 import { artistOf } from '../../../shared/library'
+import { titleOf } from '../../../shared/tabName'
 import {
   keepOffline,
   refreshOfflineTabs,
@@ -195,7 +197,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     try {
       if (showSpinner) setLoading(true)
       const files = await api.getFiles()
-      const normalizedFiles = normalizeTabTunings(files)
+      const normalizedFiles = withDisplayNames(normalizeTabTunings(files))
       setTabs((prev) => reuseUnchanged(prev, normalizedFiles))
       return normalizedFiles
     } catch (e) {
@@ -440,6 +442,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   ): Promise<void> => {
     if (!editTab) return
 
+    forgetDisplayName(editTab.id)
     try {
       // 1. If name changed, rename file first
       if (newFileName && newFileName !== editTab.name) {
@@ -476,6 +479,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     if (!deleteTab) return
 
     const idToDelete = deleteTab.id
+    forgetDisplayName(idToDelete)
 
     try {
       const res = await api.deleteFile(idToDelete)
@@ -606,7 +610,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   const handleToggleOffline = async (tab: IGuitarTab): Promise<void> => {
     if (onDevice[tab.id] === 'kept') return stopKeepingOffline(tab.id)
     const error = await keepOffline(tab.id)
-    if (error) showError(`"${tab.name}" could not be kept offline`, error)
+    if (error) showError(`"${titleOf(tab)}" could not be kept offline`, error)
   }
 
   const handleDownload = async (
@@ -784,8 +788,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           aValue = a.attributes?.tuning || ''
           bValue = b.attributes?.tuning || ''
         } else if (sortConfig.key === 'name') {
-          aValue = (a.attributes?.displayName || a.name).toLowerCase()
-          bValue = (b.attributes?.displayName || b.name).toLowerCase()
+          aValue = titleOf(a).toLowerCase()
+          bValue = titleOf(b).toLowerCase()
         } else if (sortConfig.key === 'capo') {
           aValue = a.attributes?.capo || 0
           bValue = b.attributes?.capo || 0
@@ -829,16 +833,16 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           const artistB = artistOf(b)
           // Tabs without an artist come last
           if (!artistA !== !artistB) return artistA ? -1 : 1
-          const nameA = a.attributes?.displayName || a.name
-          const nameB = b.attributes?.displayName || b.name
+          const nameA = titleOf(a)
+          const nameB = titleOf(b)
           return (
             artistA.localeCompare(artistB, undefined, { sensitivity: 'base' }) ||
             nameA.localeCompare(nameB)
           )
         } else {
           // Alphabetical fallback
-          const nameA = a.attributes?.displayName || a.name
-          const nameB = b.attributes?.displayName || b.name
+          const nameA = titleOf(a)
+          const nameB = titleOf(b)
           return nameA.localeCompare(nameB)
         }
       })
@@ -1740,7 +1744,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           {deleteTab && (
             <ConfirmationModal
               title="Delete Tab"
-              message={`Are you sure you want to delete "${deleteTab.name}"? This action cannot be undone.`}
+              message={`Are you sure you want to delete "${titleOf(deleteTab)}"? This action cannot be undone.`}
               confirmLabel="Delete"
               isDestructive={true}
               onConfirm={handleConfirmDelete}

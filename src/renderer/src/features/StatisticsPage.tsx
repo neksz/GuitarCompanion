@@ -32,6 +32,7 @@ import {
 } from '../services/PlaySessionService'
 import { IGuitarTab, IPlaySession } from '../../../shared/types'
 import { isOtherPractice } from '../../../shared/planning'
+import { titleOf } from '../../../shared/tabName'
 import { Presence } from '../components/Presence'
 import { PracticeCalendar } from './plan/PracticeCalendar'
 import { LogPracticeModal } from './plan/SmallForms'
@@ -151,8 +152,12 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar, o
   }, [sessions, granularity])
 
   const leaderboard: ISongLeaderboardEntry[] = useMemo(() => {
-    return playSessionService.getLeaderboard(sessions, 10)
-  }, [sessions])
+    // The history keeps the name a tab had back then
+    const names = new Map(tabs.map((t) => [t.id, titleOf(t)]))
+    return playSessionService
+      .getLeaderboard(sessions, 10)
+      .map((song) => ({ ...song, name: names.get(song.fid) ?? song.name }))
+  }, [sessions, tabs])
 
   const handleOpenTab = async (item: ISongLeaderboardEntry): Promise<void> => {
     try {

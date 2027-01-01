@@ -7,7 +7,7 @@ import { goTo } from '../../services/navigation'
 import { useRecords } from '../../services/practiceStore'
 import { startRoutine, useRoutineRun } from '../../services/routineRunner'
 import { openTab } from '../../services/viewerStore'
-import { titleOf } from './planHelpers'
+import { titleOf } from '../../../../shared/tabName'
 import { GoalModal } from './SmallForms'
 import { routineForToday, routineMinutes, useGoal, useSessions } from './usePlan'
 

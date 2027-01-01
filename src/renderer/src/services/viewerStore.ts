@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import type { IGuitarTab, ITabAttributes } from '../../../shared/types'
 import type { IResumeRecord, ISectionRecord } from '../../../shared/practice'
 import { getFileType, type TabFileType } from '../../../shared/fileType'
+import { titleOf } from '../../../shared/tabName'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { api } from './api'
 import { notifyLibraryChanged } from './connection'
@@ -41,8 +42,6 @@ export const useViewerStore = create<ViewerStore>(() => ({
   error: null,
   queue: null
 }))
-
-const titleOf = (tab: IGuitarTab): string => tab.attributes?.displayName || tab.name
 
 /** Closing saves the time, which has to come after the play count was saved. */
 let countSaved: Promise<unknown> = Promise.resolve()

@@ -39,6 +39,7 @@ import { PracticeTimerBadge } from '../components/PracticeTimerBadge'
 import { QueueNav } from '../components/QueueNav'
 import { updateResume, useSong } from '../services/practiceStore'
 import { stripTabExtension } from '../../../shared/fileType'
+import { titleOf } from '../../../shared/tabName'
 import { DrawingLayer, DrawingToolbar, type DrawingTool } from './DrawingLayer'
 import { SongPanel, SongPanelButton } from './SongPanel'
 import type { TabViewerProps } from './viewerProps'
@@ -544,7 +545,7 @@ export const PdfViewer: React.FC<TabViewerProps> = ({
 
   // The metronome offers this tab's tempo
   useEffect(() => {
-    useMetronomeStore.getState().setActiveTab(tab.id, tab.name, tab.attributes)
+    useMetronomeStore.getState().setActiveTab(tab.id, titleOf(tab), tab.attributes)
   }, [tab])
   useEffect(
     () => () => {

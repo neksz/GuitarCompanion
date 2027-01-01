@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AArrowDown, AArrowUp, Flame, Maximize2, Minimize2, Moon, Sun, X } from 'lucide-react'
 import { decodeText } from '../../../shared/text'
 import { stripTabExtension } from '../../../shared/fileType'
+import { titleOf } from '../../../shared/tabName'
 import { AutoScrollControl } from '../components/AutoScrollControl'
 import { Icons } from '../components/Icons'
 import { PracticeTimerBadge } from '../components/PracticeTimerBadge'
@@ -97,7 +98,7 @@ export const TextViewer: React.FC<TabViewerProps> = ({
   }, [fid, firstPlace, goTo])
 
   useEffect(() => {
-    useMetronomeStore.getState().setActiveTab(tab.id, tab.name, tab.attributes)
+    useMetronomeStore.getState().setActiveTab(tab.id, titleOf(tab), tab.attributes)
   }, [tab])
   useEffect(
     () => () => {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { ITabAttributes } from '../../../shared/types'
 import { getFileType } from '../../../shared/fileType'
+import { formatTabName } from '../../../shared/tabName'
 import { Icons } from '../components/Icons'
 import { TagInfo, getTagColor, PREDEFINED_TAG_COLORS } from '../utils/tagUtils'
 import { Modal } from '../components/Modal'
@@ -93,7 +94,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       setCurrentFileName(fileName)
     }
     if (!initialAttributes) {
-      setDisplayName('')
+      setDisplayName(formatTabName(fileName))
       setArtist('')
     }
   }, [fileName, initialAttributes])
@@ -143,6 +144,14 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   const isDuplicate =
     existingFileNames.includes(fullCurrentFileName) && fullCurrentFileName !== fileName
 
+  // The suggested name follows the file name until it is changed by hand
+  const handleFileNameChange = (name: string): void => {
+    if (displayName === formatTabName(fullCurrentFileName)) {
+      setDisplayName(name.trim() ? formatTabName(name + fileExtension) : '')
+    }
+    setCurrentFileName(name)
+  }
+
   const handleSubmit = async (e: React.FormEvent): Promise<void> => {
     e.preventDefault()
     if (isSubmitting) return
@@ -164,7 +173,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         tempo: tempo === '' ? undefined : Number(tempo),
         status,
         isFavorite,
-        displayName: displayName || undefined,
+        displayName: displayName.trim() || undefined,
         artist: artist.trim(),
         tags: tags.length > 0 ? tags : undefined,
         tagColors: Object.keys(tagColors).length > 0 ? tagColors : undefined
@@ -344,7 +353,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                     id="tab-file-name"
                     type="text"
                     value={currentFileName}
-                    onChange={(e) => setCurrentFileName(e.target.value)}
+                    onChange={(e) => handleFileNameChange(e.target.value)}
                     placeholder="Enter file name"
                     className="field-input"
                   />
@@ -354,14 +363,14 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
               <div className="field">
                 <label className="field-label" htmlFor="tab-display-name">
-                  Display Name (Optional)
+                  Display Name
                 </label>
                 <input
                   id="tab-display-name"
                   type="text"
                   value={displayName}
                   onChange={(e) => setDisplayName(e.target.value)}
-                  placeholder="Shown instead of the file name"
+                  placeholder="Made from the file name"
                   className="field-input"
                 />
               </div>

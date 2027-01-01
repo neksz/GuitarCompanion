@@ -1,6 +1,7 @@
 import React, { useState, useRef, useLayoutEffect, useEffect } from 'react'
 import { ChevronRight, Check, CloudDownload, ListChecks, Play, Square, Plus, X } from 'lucide-react'
 import { IGuitarTab, ITabAttributes } from '../../../shared/types'
+import { titleOf } from '../../../shared/tabName'
 import { TagInfo, getTagColor } from '../utils/tagUtils'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { Icons } from './Icons'
@@ -278,22 +279,17 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
         role="menu"
-        aria-label={`Options for ${targetTab.attributes?.displayName || targetTab.name}`}
+        aria-label={`Options for ${titleOf(targetTab)}`}
       >
         {/* Mobile Bottom Sheet Drag Handle */}
         <div className={`sheet-handle ${styles.bottomSheetHandle}`} {...dragHandlers} />
 
         {/* Header with Tab Name */}
-        <div
-          className={styles.menuHeader}
-          title={targetTab.attributes?.displayName || targetTab.name}
-        >
+        <div className={styles.menuHeader} title={titleOf(targetTab)}>
           <div className={styles.menuHeaderIcon}>
             <Icons.Music size={14} />
           </div>
-          <span className={styles.menuHeaderTitle}>
-            {targetTab.attributes?.displayName || targetTab.name}
-          </span>
+          <span className={styles.menuHeaderTitle}>{titleOf(targetTab)}</span>
         </div>
 
         <div

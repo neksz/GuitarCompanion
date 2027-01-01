@@ -20,6 +20,7 @@ class MegaService {
   private readonly SESSION_KEY = 'mega_session'
   private readonly FOLDER_NAME = app.isPackaged ? 'GuitarCompanionTabs' : 'GuitarCompanionDev'
   private rootFolder: MutableFile | null = null
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null
 
   async init(): Promise<AuthStatus> {
     if (this.storage && this.rootFolder) return 'ok'
@@ -242,13 +243,17 @@ class MegaService {
     if (!file) throw new Error('File not found')
 
     await file.setAttributes(attributes as unknown as JSON)
-    if (this.storage) {
-      try {
-        await refreshStorage(this.storage)
-      } catch (reloadErr) {
-        console.error('Reload error after update:', reloadErr)
-      }
-    }
+    this.refreshSoon()
+  }
+
+  /** Once after the last of many changes: a refresh fetches the whole account again. */
+  private refreshSoon(): void {
+    if (this.refreshTimer) clearTimeout(this.refreshTimer)
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = null
+      if (!this.storage) return
+      refreshStorage(this.storage).catch((err) => console.error('Reload error after update:', err))
+    }, 2000)
   }
 
   async getSettings(): Promise<ISettings> {

@@ -4,6 +4,7 @@ import { CloudDownload, Square, SquareCheck } from 'lucide-react'
 import { Icons } from '../components/Icons'
 import { FillingLine } from '../components/Loader'
 import { getFileType } from '../../../shared/fileType'
+import { titleOf } from '../../../shared/tabName'
 import { getTagColor } from '../utils/tagUtils'
 
 const getFileIcon = (filename: string): React.JSX.Element => {
@@ -88,7 +89,7 @@ export const TabRow = memo(function TabRow({
   offline,
   actions
 }: TabRowProps): React.JSX.Element {
-  const title = tab.attributes?.displayName || tab.name
+  const title = titleOf(tab)
   const artist = tab.attributes?.artist
   return (
     <tr
