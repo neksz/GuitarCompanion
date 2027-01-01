@@ -1,6 +1,6 @@
 {
   "name": "guitar-companion",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "A Guitar Companion that uses mega to store guitar tabs that can be filtered and loaded in app wherever you are.",
   "main": "./out/main/index.js",
   "author": "Patrik Czobor",
