@@ -21,7 +21,7 @@ describe('pluckSamples', () => {
       expect(samples.length).toBe(Math.floor(RATE * PLUCK_SECONDS))
       expect(samples[0]).toBeCloseTo(0)
       expect(samples[samples.length - 1]).toBeCloseTo(0)
-      expect(Math.max(...samples.map(Math.abs))).toBeCloseTo(0.42)
+      expect(Math.max(...samples.map(Math.abs))).toBeCloseTo(0.6)
     }
   })
 
@@ -31,10 +31,19 @@ describe('pluckSamples', () => {
   })
 
   it('plays the right note', () => {
-    // A of 110 Hz goes up through zero 110 times a second once the overtones are gone
-    const samples = pluckSamples(45, RATE).subarray(RATE * 1.5, RATE * 2.5)
-    let ups = 0
-    for (let i = 1; i < samples.length; i++) if (samples[i - 1] < 0 && samples[i] >= 0) ups++
-    expect(Math.abs(ups - 110)).toBeLessThanOrEqual(1)
+    // At this rate the wave of A, 110 Hz, repeats after exactly 200 samples
+    const samples = pluckSamples(45, 22000)
+    const likeness = (shift: number): number => {
+      let both = 0
+      let all = 0
+      for (let i = 11000; i < 22000; i++) {
+        both += samples[i] * samples[i + shift]
+        all += samples[i] ** 2
+      }
+      return both / all
+    }
+    expect(likeness(200)).toBeGreaterThan(0.95)
+    // Not an octave higher, and not a little off
+    for (const shift of [100, 190, 210]) expect(likeness(shift)).toBeLessThan(0.9)
   })
 })

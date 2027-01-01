@@ -90,7 +90,7 @@ export const JamTool: React.FC = () => {
     if (kind === 'drone') return startDrone(key)
 
     const ctx = audioContext()
-    const stops = new Set<() => void>()
+    let stops: ((at?: number) => void)[] = []
     let nextAt = ctx.currentTime + 0.1
     let beat = 0
     let bar = 0
@@ -105,11 +105,11 @@ export const JamTool: React.FC = () => {
           const at = nextAt
           // Bass on the beat, the rest right after, like a slow strum
           const notes = beat === 0 ? pitches : pitches.slice(1)
-          notes.forEach((p, i) => {
-            const stop = playPitch(p, at + i * 0.018, volume)
-            stops.add(stop)
-            timers.add(setTimeout(() => stops.delete(stop), 4000))
-          })
+          // Every strum damps the one before, or they would add up until the sound breaks.
+          // The bass rings through the bar
+          const bass = beat === 0 ? [] : stops.slice(0, 1)
+          stops.slice(bass.length).forEach((stop) => stop(at))
+          stops = [...bass, ...notes.map((p, i) => playPitch(p, at + i * 0.018, volume))]
           if (beat === 0) {
             timers.add(
               setTimeout(() => setCurrent(index), Math.max(0, (at - ctx.currentTime) * 1000))

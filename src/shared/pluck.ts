@@ -3,21 +3,21 @@ import { pitchToHz } from './music'
 export const PLUCK_SECONDS = 3.2
 
 /** Above this the overtones sound like wire, not like a guitar. */
-const BRIGHTEST_HZ = 4200
-/** Where the string is plucked, as a part of its length. Near the sound hole is warm. */
-const PLUCK_AT = 0.28
-const ATTACK_SECONDS = 0.004
+const BRIGHTEST_HZ = 7000
+/** Where the string is plucked, as a part of its length. Nearer to the bridge is sharper. */
+const PLUCK_AT = 0.17
+const ATTACK_SECONDS = 0.0015
 
 const bump = (hz: number, center: number, width: number): number =>
   Math.exp(-(((hz - center) / width) ** 2))
 
-/** The wooden body lifts some lows and swallows the highs. */
+/** The wooden body holds back the lowest lows, which only boom, and softens the highs. */
 const body = (hz: number): number =>
-  (1 + 0.35 * bump(hz, 110, 35) + 0.5 * bump(hz, 215, 70)) / (1 + (hz / 2600) ** 2)
+  ((1 + 0.4 * bump(hz, 215, 70)) * (hz / Math.hypot(hz, 150))) / (1 + (hz / 5000) ** 2)
 
 /**
  * One plucked note. It is added up from its overtones, so each of them can fade at its own
- * pace: the high ones within a moment, which is what makes a string sound soft.
+ * pace: the high ones give the pick its edge and are gone soon, or it would sound like metal.
  */
 export function pluckSamples(pitch: number, rate: number): Float32Array<ArrayBuffer> {
   const out = new Float32Array(Math.floor(rate * PLUCK_SECONDS))
@@ -27,8 +27,8 @@ export function pluckSamples(pitch: number, rate: number): Float32Array<ArrayBuf
 
   for (let n = 1; n * base < Math.min(BRIGHTEST_HZ, rate / 2); n++) {
     const hz = n * base
-    const level = (Math.abs(Math.sin(n * Math.PI * PLUCK_AT)) / n) * body(hz)
-    const fade = baseFade + 0.22 * (n - 1) + (hz / 1900) ** 2
+    const level = (Math.abs(Math.sin(n * Math.PI * PLUCK_AT)) / n ** 0.75) * body(hz)
+    const fade = baseFade + 0.2 * (n - 1) + (hz / 2000) ** 2
     // Each sample of a fading sine follows from the two before it
     const shrink = Math.exp(-fade / rate)
     const step = (2 * Math.PI * hz) / rate
@@ -53,6 +53,6 @@ export function pluckSamples(pitch: number, rate: number): Float32Array<ArrayBuf
 
   let peak = 0
   for (const sample of out) peak = Math.max(peak, Math.abs(sample))
-  for (let i = 0; i < out.length; i++) out[i] *= 0.42 / peak
+  for (let i = 0; i < out.length; i++) out[i] *= 0.6 / peak
   return out
 }
