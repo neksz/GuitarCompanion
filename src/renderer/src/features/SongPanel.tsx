@@ -19,6 +19,7 @@ import {
 } from '../../../shared/practice'
 import { newId, removeRecord, saveRecord, updateSong } from '../services/practiceStore'
 import { useRecords, useSong } from '../services/practiceStore'
+import { Takes } from './Takes'
 import { usePresence } from '../utils/usePresence'
 import { useSheetDrag } from '../utils/useSheetDrag'
 
@@ -317,7 +318,12 @@ export const SongPanel: React.FC<SongPanelProps> = ({
     setName('')
   }
 
-  const tabs = [{ id: 'sections', label: 'Sections' }, { id: 'notes', label: 'Notes' }, ...pages]
+  const tabs = [
+    { id: 'sections', label: 'Sections' },
+    { id: 'notes', label: 'Notes' },
+    ...pages,
+    { id: 'takes', label: 'Takes' }
+  ]
 
   return createPortal(
     <aside
@@ -391,6 +397,7 @@ export const SongPanel: React.FC<SongPanelProps> = ({
         )}
         {page === 'notes' && <NotesPage fid={fid} bpm={bpm} />}
         {pages.find((p) => p.id === page)?.content}
+        {page === 'takes' && <Takes fid={fid} />}
       </div>
     </aside>,
     container

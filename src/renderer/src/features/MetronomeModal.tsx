@@ -6,7 +6,9 @@ import { SelectionThumb } from '../components/SelectionThumb'
 import { usePresence } from '../utils/usePresence'
 import { useSheetDrag } from '../utils/useSheetDrag'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
-import { getTempoName, SOUND_OPTIONS } from '../utils/metronomeHelpers'
+import { beatLevel } from '../../../shared/metronome'
+import { Stepper } from '../components/Stepper'
+import { getTempoName, SOUND_OPTIONS, SUBDIVISIONS } from '../utils/metronomeHelpers'
 
 export const MetronomeModal: React.FC = () => {
   const {
@@ -22,8 +24,16 @@ export const MetronomeModal: React.FC = () => {
     adjustBpm,
     beatsPerMeasure,
     setBeatsPerMeasure,
-    accentFirstBeat,
-    setAccentFirstBeat,
+    accents,
+    cycleBeat,
+    subdivision,
+    setSubdivision,
+    playBars,
+    silentBars,
+    setSilentBars,
+    speedUp,
+    setSpeedUp,
+    silentNow,
     sound,
     setSound,
     volume,
@@ -44,6 +54,7 @@ export const MetronomeModal: React.FC = () => {
   const [bpmInputVal, setBpmInputVal] = useState(bpm.toString())
   const [isTapping, setIsTapping] = useState(false)
   const [isSoundCollapsed, setIsSoundCollapsed] = useState(true)
+  const [isPracticeCollapsed, setIsPracticeCollapsed] = useState(true)
   const [isSavingTempo, setIsSavingTempo] = useState(false)
   const [saveTempoSuccess, setSaveTempoSuccess] = useState(false)
   const [portalTarget, setPortalTarget] = useState<Element | null>(() =>
@@ -262,7 +273,7 @@ export const MetronomeModal: React.FC = () => {
           {/* Right Column: Beat Indicator */}
           <div className="unified-visualizer-col">
             <div className="visualizer-header-label">
-              <span>Beat Indicator</span>
+              <span>{silentNow ? 'Silent bar' : 'Tap a beat to accent it'}</span>
               <span className="beat-progress-text">
                 {isPlaying
                   ? `${(currentBeat >= 0 ? currentBeat : 0) + 1} / ${beatsPerMeasure}`
@@ -272,21 +283,23 @@ export const MetronomeModal: React.FC = () => {
 
             <div className="metronome-beat-dots-container compact-dots">
               {Array.from({ length: beatsPerMeasure }).map((_, index) => {
-                const isFirst = index === 0
                 const isActive = isPlaying && currentBeat === index
-                const isAccent = isFirst && accentFirstBeat
+                const level = beatLevel(accents, index)
 
                 return (
-                  <div
+                  <button
+                    type="button"
                     key={index}
                     className={`metronome-beat-dot compact-dot ${
-                      isAccent ? 'accent-dot' : ''
-                    } ${isActive ? 'active-beat' : ''}`}
-                    title={`Beat ${index + 1}${isAccent ? ' (Accented)' : ''}`}
+                      level === 'accent' ? 'accent-dot' : ''
+                    } ${level === 'mute' ? 'mute-dot' : ''} ${isActive ? 'active-beat' : ''}`}
+                    onClick={() => cycleBeat(index)}
+                    title="Tap to change: normal, accented, silent"
+                    aria-label={`Beat ${index + 1}, ${level === 'mute' ? 'silent' : level === 'accent' ? 'accented' : 'normal'}`}
                   >
                     <span className="beat-dot-number">{index + 1}</span>
-                    {isActive && <div className="beat-ripple" />}
-                  </div>
+                    {isActive && <span className="beat-ripple" />}
+                  </button>
                 )
               })}
             </div>
@@ -345,7 +358,114 @@ export const MetronomeModal: React.FC = () => {
           </div>
         </div>
 
-        {/* Row 4: Accent & Sound (Collapsed by default) */}
+        {/* Practice options (collapsed by default) */}
+        <div className="metronome-section compact-section collapsible-section">
+          <button
+            type="button"
+            className="metronome-collapsible-header as-button"
+            onClick={() => setIsPracticeCollapsed(!isPracticeCollapsed)}
+            aria-expanded={!isPracticeCollapsed}
+          >
+            <span className="collapsible-title-wrap">
+              <span className="metronome-section-label">Practice options</span>
+              {isPracticeCollapsed && (
+                <span className="collapsible-summary-badge">
+                  {[
+                    SUBDIVISIONS.find((d) => d.clicks === subdivision)?.label,
+                    speedUp.on && `up to ${speedUp.to}`,
+                    silentBars > 0 && 'silent bars'
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                </span>
+              )}
+            </span>
+            <ChevronDown size={16} className={isPracticeCollapsed ? '' : 'flipped'} />
+          </button>
+          {!isPracticeCollapsed && (
+            <div className="collapsible-body-content">
+              <div className="chip-row" role="group" aria-label="Clicks per beat">
+                {SUBDIVISIONS.map((d) => (
+                  <button
+                    key={d.clicks}
+                    type="button"
+                    className={`chip ${subdivision === d.clicks ? 'on' : ''}`}
+                    aria-pressed={subdivision === d.clicks}
+                    onClick={() => setSubdivision(d.clicks)}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={speedUp.on}
+                  onChange={(e) =>
+                    setSpeedUp({ on: e.target.checked, to: Math.max(speedUp.to, bpm + 5) })
+                  }
+                />
+                Get faster while playing
+              </label>
+              {speedUp.on && (
+                <>
+                  <Stepper
+                    label="Faster by"
+                    unit=" BPM"
+                    value={speedUp.step}
+                    min={1}
+                    max={30}
+                    onChange={(step) => setSpeedUp({ step })}
+                  />
+                  <Stepper
+                    label="After bars"
+                    value={speedUp.everyBars}
+                    min={1}
+                    max={32}
+                    onChange={(everyBars) => setSpeedUp({ everyBars })}
+                  />
+                  <Stepper
+                    label="Stop at"
+                    unit=" BPM"
+                    value={speedUp.to}
+                    min={35}
+                    max={300}
+                    step={5}
+                    onChange={(to) => setSpeedUp({ to })}
+                  />
+                </>
+              )}
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={silentBars > 0}
+                  onChange={(e) => setSilentBars(playBars, e.target.checked ? 1 : 0)}
+                />
+                Silent bars, to test your own timing
+              </label>
+              {silentBars > 0 && (
+                <>
+                  <Stepper
+                    label="Bars with clicks"
+                    value={playBars}
+                    min={1}
+                    max={16}
+                    onChange={(bars) => setSilentBars(bars, silentBars)}
+                  />
+                  <Stepper
+                    label="Silent bars"
+                    value={silentBars}
+                    min={1}
+                    max={16}
+                    onChange={(bars) => setSilentBars(playBars, bars)}
+                  />
+                </>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Row 4: Sound (Collapsed by default) */}
         <div className="metronome-section compact-section collapsible-section">
           <div
             className="metronome-collapsible-header"
@@ -360,11 +480,10 @@ export const MetronomeModal: React.FC = () => {
             }}
           >
             <div className="collapsible-title-wrap">
-              <span className="metronome-section-label">Accent & Sound</span>
+              <span className="metronome-section-label">Sound</span>
               {isSoundCollapsed && (
                 <span className="collapsible-summary-badge">
-                  {accentFirstBeat ? 'Accent on 1' : 'No accent'}, {sound},{' '}
-                  {Math.round(volume * 100)}%
+                  {sound}, {Math.round(volume * 100)}%
                 </span>
               )}
             </div>
@@ -379,36 +498,6 @@ export const MetronomeModal: React.FC = () => {
 
           {!isSoundCollapsed && (
             <div className="collapsible-body-content">
-              {/* Accent First Beat Toggle */}
-              <div
-                className={`metronome-toggle-card ${accentFirstBeat ? 'active' : ''}`}
-                onClick={() => setAccentFirstBeat(!accentFirstBeat)}
-                role="checkbox"
-                aria-checked={accentFirstBeat}
-                tabIndex={0}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    setAccentFirstBeat(!accentFirstBeat)
-                  }
-                }}
-              >
-                <div className="toggle-card-info">
-                  <div className="toggle-card-title">Accent Beat 1</div>
-                  <div className="toggle-card-desc">
-                    {accentFirstBeat
-                      ? 'Plays high-pitch distinctive click on 1st beat'
-                      : 'All beats play standard pitch (no accent)'}
-                  </div>
-                </div>
-
-                <div className="toggle-switch-wrapper">
-                  <div className={`custom-switch ${accentFirstBeat ? 'checked' : ''}`}>
-                    <div className="switch-thumb" />
-                  </div>
-                </div>
-              </div>
-
               {/* Sound Presets & Audition Button */}
               <div className="metronome-sound-row">
                 <div className="metronome-sound-segmented has-thumb">
@@ -420,7 +509,7 @@ export const MetronomeModal: React.FC = () => {
                       className={`sound-segmented-btn ${sound === opt.id ? 'active' : ''}`}
                       onClick={() => {
                         setSound(opt.id)
-                        playTestClick(accentFirstBeat)
+                        playTestClick(true)
                       }}
                     >
                       {opt.label}
@@ -431,7 +520,7 @@ export const MetronomeModal: React.FC = () => {
                 <button
                   type="button"
                   className="metronome-audition-btn"
-                  onClick={() => playTestClick(accentFirstBeat)}
+                  onClick={() => playTestClick(true)}
                   title="Audition Click Sound"
                 >
                   <Icons.PlayCircle size={14} />

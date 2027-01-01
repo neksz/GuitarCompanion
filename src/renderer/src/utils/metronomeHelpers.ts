@@ -27,3 +27,10 @@ export const SOUND_OPTIONS: { id: MetronomeSound; label: string }[] = [
   { id: 'digital', label: 'Digital' },
   { id: 'mechanical', label: 'Mechanical' }
 ]
+
+export const SUBDIVISIONS = [
+  { clicks: 1, label: 'Beats' },
+  { clicks: 2, label: 'Eighths' },
+  { clicks: 3, label: 'Triplets' },
+  { clicks: 4, label: 'Sixteenths' }
+]

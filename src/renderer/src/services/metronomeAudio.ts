@@ -1,10 +1,16 @@
+import { beatLevel, isSilentBar, type BeatLevel } from '../../../shared/metronome'
+
 export type MetronomeSound = 'woodblock' | 'digital' | 'mechanical'
 
 export interface MetronomeState {
   bpm: number
   beatsPerMeasure: number
   beatUnit: number
-  accentFirstBeat: boolean
+  accents: BeatLevel[]
+  /** Clicks per beat. */
+  subdivision: number
+  playBars: number
+  silentBars: number
   sound: MetronomeSound
   volume: number
 }
@@ -15,8 +21,10 @@ class MetronomeAudioEngine {
   private timerId: number | null = null
   private nextNoteTime = 0.0
   private currentBeatInMeasure = 0
+  private bar = 0
   private getState: () => MetronomeState
-  private onBeatCallback?: (beatIndex: number) => void
+  private onBeatCallback?: (beatIndex: number, silent: boolean) => void
+  private onBarCallback?: (bar: number) => void
 
   constructor(getState: () => MetronomeState) {
     this.getState = getState
@@ -35,8 +43,18 @@ class MetronomeAudioEngine {
     return this.ctx
   }
 
-  public setOnBeat(cb: (beatIndex: number) => void): void {
+  public setOnBeat(cb: (beatIndex: number, silent: boolean) => void): void {
     this.onBeatCallback = cb
+  }
+
+  /** Called before the first beat of a bar is scheduled, so the tempo can still change. */
+  public setOnBar(cb: (bar: number) => void): void {
+    this.onBarCallback = cb
+  }
+
+  /** Counts bars from here on, for a speed-up that starts over. */
+  public restartBars(): void {
+    this.bar = 0
   }
 
   public async start(): Promise<void> {
@@ -49,6 +67,7 @@ class MetronomeAudioEngine {
 
     this.isRunning = true
     this.currentBeatInMeasure = 0
+    this.bar = 0
     this.nextNoteTime = ctx.currentTime + 0.05
 
     const scheduler = (): void => {
@@ -58,27 +77,34 @@ class MetronomeAudioEngine {
       const scheduleAheadTime = 0.1 // 100ms lookahead
 
       while (this.nextNoteTime < currentCtx.currentTime + scheduleAheadTime) {
+        if (this.currentBeatInMeasure === 0) this.onBarCallback?.(this.bar)
         const state = this.getState()
         const beatToPlay = this.currentBeatInMeasure
         const timeToPlay = this.nextNoteTime
-        const isAccent = beatToPlay === 0 && state.accentFirstBeat
+        const level = beatLevel(state.accents, beatToPlay)
+        const silent = isSilentBar(this.bar, state.playBars, state.silentBars)
+        const secondsPerBeat = 60.0 / Math.max(30, Math.min(300, state.bpm))
 
-        this.playClick(currentCtx, timeToPlay, isAccent, state.sound, state.volume)
+        if (!silent && level !== 'mute') {
+          this.playClick(currentCtx, timeToPlay, level === 'accent', state.sound, state.volume)
+        }
+        for (let i = 1; !silent && i < state.subdivision; i++) {
+          const time = timeToPlay + (i * secondsPerBeat) / state.subdivision
+          this.playClick(currentCtx, time, false, state.sound, state.volume * 0.35)
+        }
 
         // Schedule visual beat update synced with audio
         const delayMs = Math.max(0, (timeToPlay - currentCtx.currentTime) * 1000)
         window.setTimeout(() => {
           if (this.isRunning && this.onBeatCallback) {
-            this.onBeatCallback(beatToPlay)
+            this.onBeatCallback(beatToPlay, silent)
           }
         }, delayMs)
 
-        // Calculate interval for next beat
-        // Standard metronome: BPM specifies beats (clicks) per minute
-        const secondsPerBeat = 60.0 / Math.max(30, Math.min(300, state.bpm))
         this.nextNoteTime += secondsPerBeat
         this.currentBeatInMeasure =
           (this.currentBeatInMeasure + 1) % Math.max(1, state.beatsPerMeasure)
+        if (this.currentBeatInMeasure === 0) this.bar++
       }
 
       this.timerId = window.setTimeout(scheduler, 25)

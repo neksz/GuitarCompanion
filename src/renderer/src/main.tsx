@@ -8,6 +8,7 @@ import { registerServiceWorker } from './registerServiceWorker'
 // Last, so it can refine the component styles above
 import './assets/motion.css'
 import './assets/practice.css'
+import './assets/tools.css'
 
 registerServiceWorker()
 

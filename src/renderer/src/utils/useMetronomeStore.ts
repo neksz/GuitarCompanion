@@ -1,6 +1,14 @@
 import { create } from 'zustand'
 import { createMetronomeEngine, MetronomeSound, MetronomeState } from '../services/metronomeAudio'
 import { api } from '../services/api'
+import {
+  MAX_BEATS,
+  beatLevel,
+  nextBeatLevel,
+  speedUpBpm,
+  type BeatLevel,
+  type ISpeedUp
+} from '../../../shared/metronome'
 
 const STORAGE_KEY = 'guitar_companion_metronome_config'
 
@@ -11,6 +19,11 @@ interface StoredMetronomeConfig {
   accentFirstBeat?: boolean
   sound?: MetronomeSound
   volume?: number
+  accents?: BeatLevel[]
+  subdivision?: number
+  playBars?: number
+  silentBars?: number
+  speedUp?: ISpeedUp
 }
 
 function loadSavedConfig(): StoredMetronomeConfig {
@@ -41,6 +54,9 @@ export interface MetronomeStore extends MetronomeState {
   beatCount: number
   tapHistory: number[]
   overrideBpm: number | null
+  speedUp: ISpeedUp
+  /** The bar being played has no clicks on purpose. */
+  silentNow: boolean
 
   // Active tab context (set when a viewer is open)
   activeTabId: string | null
@@ -70,7 +86,11 @@ export interface MetronomeStore extends MetronomeState {
   setBeatsPerMeasure: (beats: number) => void
   setBeatUnit: (unit: number) => void
   setTimeSignature: (beats: number, unit: number) => void
-  setAccentFirstBeat: (accent: boolean) => void
+  /** Changes a beat from normal to accented to silent. */
+  cycleBeat: (beat: number) => void
+  setSubdivision: (clicks: number) => void
+  setSilentBars: (playBars: number, silentBars: number) => void
+  setSpeedUp: (changes: Partial<ISpeedUp>) => void
   setSound: (sound: MetronomeSound) => void
   setVolume: (volume: number) => void
   tapTempo: () => void
@@ -84,14 +104,43 @@ export const useMetronomeStore = create<MetronomeStore>((set, get) => {
     bpm: get().overrideBpm ?? get().bpm,
     beatsPerMeasure: get().beatsPerMeasure,
     beatUnit: get().beatUnit,
-    accentFirstBeat: get().accentFirstBeat,
+    accents: get().accents,
+    subdivision: get().subdivision,
+    playBars: get().playBars,
+    silentBars: get().silentBars,
     sound: get().sound,
     volume: get().volume
   }))
 
-  engine.setOnBeat((beatIndex) => {
-    set((s) => ({ currentBeat: beatIndex, beatCount: s.beatCount + 1 }))
+  engine.setOnBeat((beatIndex, silent) => {
+    set((s) => ({ currentBeat: beatIndex, beatCount: s.beatCount + 1, silentNow: silent }))
   })
+
+  /** The tempo the speed-up counts from. */
+  let startBpm = 120
+  engine.setOnBar((bar) => {
+    const { speedUp, overrideBpm, bpm } = get()
+    if (!speedUp.on) return
+    if (bar === 0) startBpm = overrideBpm ?? bpm
+    const next = speedUpBpm(startBpm, bar, speedUp)
+    if (next !== (overrideBpm ?? bpm)) set({ overrideBpm: next })
+  })
+
+  const persist = (): void => {
+    const s = get()
+    saveConfig({
+      bpm: s.bpm,
+      beatsPerMeasure: s.beatsPerMeasure,
+      beatUnit: s.beatUnit,
+      accents: s.accents,
+      subdivision: s.subdivision,
+      playBars: s.playBars,
+      silentBars: s.silentBars,
+      speedUp: s.speedUp,
+      sound: s.sound,
+      volume: s.volume
+    })
+  }
 
   return {
     isOpen: false,
@@ -119,16 +168,13 @@ export const useMetronomeStore = create<MetronomeStore>((set, get) => {
       const { activeTabId, activeTabAttributes, bpm } = get()
       if (!activeTabId) return false
       try {
-        const updatedAttrs = {
-          ...(activeTabAttributes || {}),
-          tempo: bpm
-        }
-        const res = await api.updateAttributes(activeTabId, updatedAttrs)
+        // Only the tempo: the other details may have changed since the tab was opened
+        const res = await api.updateAttributes(activeTabId, { tempo: bpm })
         if (res.success) {
-          set({ activeTabAttributes: updatedAttrs })
+          set({ activeTabAttributes: { ...activeTabAttributes, tempo: bpm } })
           window.dispatchEvent(
             new CustomEvent('guitar-companion:tempo-saved', {
-              detail: { tabId: activeTabId, tempo: bpm, attributes: updatedAttrs }
+              detail: { tabId: activeTabId, tempo: bpm }
             })
           )
           return true
@@ -143,7 +189,13 @@ export const useMetronomeStore = create<MetronomeStore>((set, get) => {
     bpm: Math.min(300, Math.max(30, saved.bpm ?? 120)),
     beatsPerMeasure: Math.min(16, Math.max(1, saved.beatsPerMeasure ?? 4)),
     beatUnit: saved.beatUnit ?? 4,
-    accentFirstBeat: saved.accentFirstBeat ?? true,
+    // Older settings only had "accent on 1"
+    accents: saved.accents ?? (saved.accentFirstBeat === false ? ['normal'] : []),
+    subdivision: saved.subdivision ?? 1,
+    playBars: saved.playBars ?? 4,
+    silentBars: saved.silentBars ?? 0,
+    speedUp: { step: 5, everyBars: 4, to: 160, ...saved.speedUp, on: false },
+    silentNow: false,
     sound: saved.sound ?? 'woodblock',
     volume: Math.min(1, Math.max(0, saved.volume ?? 0.8)),
 
@@ -160,7 +212,7 @@ export const useMetronomeStore = create<MetronomeStore>((set, get) => {
 
     stop: (): void => {
       engine.stop()
-      set({ isPlaying: false, currentBeat: -1, overrideBpm: null })
+      set({ isPlaying: false, currentBeat: -1, overrideBpm: null, silentNow: false })
     },
 
     togglePlay: async (): Promise<void> => {
@@ -180,14 +232,8 @@ export const useMetronomeStore = create<MetronomeStore>((set, get) => {
     setBpm: (bpm: number): void => {
       const clamped = Math.min(300, Math.max(30, Math.round(bpm)))
       set({ bpm: clamped, overrideBpm: null })
-      saveConfig({
-        bpm: clamped,
-        beatsPerMeasure: get().beatsPerMeasure,
-        beatUnit: get().beatUnit,
-        accentFirstBeat: get().accentFirstBeat,
-        sound: get().sound,
-        volume: get().volume
-      })
+      engine.restartBars()
+      persist()
     },
 
     adjustBpm: (delta: number): void => {
@@ -197,28 +243,14 @@ export const useMetronomeStore = create<MetronomeStore>((set, get) => {
     setBeatsPerMeasure: (beats: number): void => {
       const clamped = Math.min(16, Math.max(1, Math.round(beats)))
       set({ beatsPerMeasure: clamped })
-      saveConfig({
-        bpm: get().bpm,
-        beatsPerMeasure: clamped,
-        beatUnit: get().beatUnit,
-        accentFirstBeat: get().accentFirstBeat,
-        sound: get().sound,
-        volume: get().volume
-      })
+      persist()
     },
 
     setBeatUnit: (unit: number): void => {
       const validUnits = [2, 4, 8, 16]
       const validUnit = validUnits.includes(unit) ? unit : 4
       set({ beatUnit: validUnit })
-      saveConfig({
-        bpm: get().bpm,
-        beatsPerMeasure: get().beatsPerMeasure,
-        beatUnit: validUnit,
-        accentFirstBeat: get().accentFirstBeat,
-        sound: get().sound,
-        volume: get().volume
-      })
+      persist()
     },
 
     setTimeSignature: (beats: number, unit: number): void => {
@@ -226,51 +258,41 @@ export const useMetronomeStore = create<MetronomeStore>((set, get) => {
       const validUnits = [2, 4, 8, 16]
       const validUnit = validUnits.includes(unit) ? unit : 4
       set({ beatsPerMeasure: clampedBeats, beatUnit: validUnit })
-      saveConfig({
-        bpm: get().bpm,
-        beatsPerMeasure: clampedBeats,
-        beatUnit: validUnit,
-        accentFirstBeat: get().accentFirstBeat,
-        sound: get().sound,
-        volume: get().volume
-      })
+      persist()
     },
 
-    setAccentFirstBeat: (accent: boolean): void => {
-      set({ accentFirstBeat: accent })
-      saveConfig({
-        bpm: get().bpm,
-        beatsPerMeasure: get().beatsPerMeasure,
-        beatUnit: get().beatUnit,
-        accentFirstBeat: accent,
-        sound: get().sound,
-        volume: get().volume
-      })
+    cycleBeat: (beat: number): void => {
+      const accents = Array.from({ length: MAX_BEATS }, (_, i) => beatLevel(get().accents, i))
+      accents[beat] = nextBeatLevel(accents[beat])
+      set({ accents })
+      persist()
+    },
+
+    setSubdivision: (clicks: number): void => {
+      set({ subdivision: clicks })
+      persist()
+    },
+
+    setSilentBars: (playBars: number, silentBars: number): void => {
+      set({ playBars, silentBars })
+      persist()
+    },
+
+    setSpeedUp: (changes: Partial<ISpeedUp>): void => {
+      set((s) => ({ speedUp: { ...s.speedUp, ...changes } }))
+      engine.restartBars()
+      persist()
     },
 
     setSound: (sound: MetronomeSound): void => {
       set({ sound })
-      saveConfig({
-        bpm: get().bpm,
-        beatsPerMeasure: get().beatsPerMeasure,
-        beatUnit: get().beatUnit,
-        accentFirstBeat: get().accentFirstBeat,
-        sound,
-        volume: get().volume
-      })
+      persist()
     },
 
     setVolume: (volume: number): void => {
       const clamped = Math.min(1, Math.max(0, volume))
       set({ volume: clamped })
-      saveConfig({
-        bpm: get().bpm,
-        beatsPerMeasure: get().beatsPerMeasure,
-        beatUnit: get().beatUnit,
-        accentFirstBeat: get().accentFirstBeat,
-        sound: get().sound,
-        volume: clamped
-      })
+      persist()
     },
 
     tapTempo: (): void => {

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useEffect, useRef } from 'react'
 import { noteName } from '../../../shared/music'
 
 export interface FretMark {
@@ -17,6 +17,8 @@ interface FretboardProps {
   label: string
   onTap?: (string: number, fret: number) => void
   compact?: boolean
+  /** Scrolls here when the neck is wider than the screen. */
+  focusFret?: number
 }
 
 const FRET_W = 56
@@ -30,7 +32,8 @@ export const Fretboard: React.FC<FretboardProps> = ({
   frets = 15,
   label,
   onTap,
-  compact = false
+  compact = false,
+  focusFret
 }) => {
   const rowH = compact ? 17 : 30
   const radius = compact ? 8 : 12
@@ -40,10 +43,17 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const y = (string: number): number => (tuning.length - 1 - string) * rowH + rowH / 2
   const x = (fret: number): number =>
     fret === 0 ? OPEN_W - 16 : OPEN_W + (fret - 1) * FRET_W + FRET_W / 2
+  const scroller = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = scroller.current
+    if (!el || focusFret === undefined) return
+    const at = ((OPEN_W + (focusFret - 0.5) * FRET_W) / width) * el.scrollWidth
+    el.scrollTo({ left: at - el.clientWidth / 2 })
+  }, [focusFret, width])
   const numbers = Array.from({ length: frets }, (_, i) => i + 1)
 
   return (
-    <div className="fretboard-scroll">
+    <div className="fretboard-scroll" ref={scroller}>
       <svg
         className="fretboard"
         viewBox={`0 0 ${width} ${height}`}

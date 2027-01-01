@@ -1,0 +1,424 @@
+/* ==========================================================================
+   Tools screen.
+   ========================================================================== */
+
+.tools-page {
+  flex: 1;
+  min-height: 0;
+  padding: 28px 32px 110px;
+  overflow-y: auto;
+  color: #e6e6ee;
+}
+
+.tools-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-bottom: 20px;
+}
+
+.tools-header h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.tools-header h1 svg {
+  color: var(--accent);
+}
+
+.tool-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.tool-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid #2c2c3a;
+  border-radius: 12px;
+  background: #16161f;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tool-card svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.tool-card strong,
+.tool-card small {
+  display: block;
+}
+
+.tool-card strong {
+  margin-bottom: 4px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.tool-card small {
+  color: #a0a0b2;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+@media (hover: hover) {
+  .tool-card:hover {
+    border-color: #4a4a5e;
+    background: #1b1b26;
+  }
+}
+
+.tool-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  max-width: 1040px;
+}
+
+.tool-body > * {
+  max-width: 100%;
+}
+
+.tool-body > .fretboard-scroll,
+.tool-body > .section-list,
+.tool-body > .takes,
+.tool-body > .audio-player,
+.tool-body > .quiz-head,
+.tool-body > .answer-grid,
+.tool-body > .capo-table {
+  width: 100%;
+}
+
+.tool-body h2 {
+  margin: 8px 0 0;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.tool-body .tool-result {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  margin: 4px 0 0;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.tool-result small {
+  color: #a0a0b2;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.tool-fields,
+.tuning-picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tool-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #a0a0b2;
+  font-size: 13px;
+}
+
+.tool-field .field-input {
+  min-width: 220px;
+}
+
+.tool-wrong {
+  margin: 0;
+  color: #ff8a80;
+  font-size: 13px;
+}
+
+.tool-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.tool-actions .field-input {
+  flex: 0 1 260px;
+}
+
+.tool-narrow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(320px, 100%);
+}
+
+.chord-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.chord-diagram {
+  padding: 6px 2px;
+  border: 1px solid #2c2c3a;
+  border-radius: 10px;
+  background: #16161f;
+  cursor: pointer;
+}
+
+.chord-diagram svg {
+  display: block;
+}
+
+.chord-diagram line {
+  stroke: #6a6a7c;
+}
+
+.chord-diagram line.nut {
+  stroke: #e0e0e8;
+  stroke-width: 3;
+}
+
+.chord-diagram circle {
+  fill: var(--accent);
+}
+
+.chord-diagram text {
+  fill: #b8b8c6;
+  font-size: 11px;
+}
+
+@media (hover: hover) {
+  .chord-diagram:hover {
+    border-color: var(--accent);
+  }
+}
+
+.capo-table {
+  overflow-x: auto;
+}
+
+.capo-table table {
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.capo-table th,
+.capo-table td {
+  padding: 9px 14px 9px 0;
+  border-bottom: 1px solid #262632;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.capo-table th small {
+  display: block;
+  color: #a0a0b2;
+  font-weight: 400;
+}
+
+.capo-table td {
+  color: #dcc2ff;
+}
+
+.quiz-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+}
+
+.quiz-head span {
+  color: #a0a0b2;
+  font-size: 13px;
+}
+
+.answer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.answer-grid.notes {
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+}
+
+.answer {
+  min-height: 48px;
+  padding: 8px 10px;
+  border: 1px solid #3a3a48;
+  border-radius: 10px;
+  background: #1b1b25;
+  color: #e6e6ee;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.answer:disabled {
+  cursor: default;
+}
+
+.answer:disabled:not(.good) {
+  opacity: 0.5;
+}
+
+.answer.good {
+  border-color: #2e9d4d;
+  background: #1c5a30;
+  color: #fff;
+}
+
+.answer.bad {
+  border-color: #d84339;
+}
+
+.jam-chords {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.jam-chord {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 68px;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid #3a3a48;
+  border-radius: 10px;
+  background: #1b1b25;
+  color: #e6e6ee;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.jam-chord svg {
+  color: #85859a;
+}
+
+.jam-chord.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #121212;
+}
+
+.jam-chord.on svg {
+  color: #121212;
+}
+
+.audio-player,
+.takes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.audio-player .section-list,
+.takes .section-list,
+.takes .section-form {
+  width: 100%;
+}
+
+.audio-track {
+  position: relative;
+  width: 100%;
+}
+
+.audio-track input {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.audio-loop {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  border-radius: 4px;
+  background: rgba(3, 218, 198, 0.3);
+}
+
+.audio-times {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  margin-top: -10px;
+  color: #a0a0b2;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.take-audio {
+  width: 100%;
+  height: 40px;
+  margin-bottom: 10px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Metronome practice options ---------- */
+
+button.metronome-beat-dot {
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.metronome-beat-dot.compact-dot.mute-dot {
+  border-style: dashed;
+  background: transparent;
+}
+
+.metronome-beat-dot.compact-dot.mute-dot .beat-dot-number {
+  color: #66667a;
+}
+
+.metronome-collapsible-header.as-button {
+  width: 100%;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+@media (max-width: 1024px) {
+  .tools-page {
+    padding: 16px 16px 110px;
+  }
+}

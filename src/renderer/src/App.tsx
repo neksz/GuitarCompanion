@@ -6,10 +6,11 @@ import { BottomNav } from './components/BottomNav'
 import { Presence } from './components/Presence'
 import { ScreenPending, Loader } from './components/Loader'
 import { FileBrowser } from './features/FileBrowser'
-import { StatisticsPage } from './features/lazyScreens'
+import { StatisticsPage, ToolsPage } from './features/lazyScreens'
 import { SettingsModal } from './features/SettingsModal'
 import { MetronomeModal } from './features/MetronomeModal'
 import { TabViewerHost } from './features/TabViewerHost'
+import { goTo, useNavigation } from './services/navigation'
 import { useViewerStore } from './services/viewerStore'
 import { useMetronomeStore } from './utils/useMetronomeStore'
 
@@ -17,7 +18,7 @@ import './assets/main.css' // Assume we might want global styles or use inline
 
 const MainLayout: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
-  const [activeCategory, setActiveCategory] = useState('all')
+  const activeCategory = useNavigation((s) => s.screen)
   const [searchQuery, setSearchQuery] = useState('')
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [settingsVersion, setSettingsVersion] = useState(0)
@@ -63,7 +64,7 @@ const MainLayout: React.FC = () => {
         onSearch={setSearchQuery}
         activeTab={activeCategory}
         setActiveTab={(tab) => {
-          setActiveCategory(tab)
+          goTo(tab)
           setIsSidebarOpen(false)
         }}
         isOpen={isSidebarOpen}
@@ -71,10 +72,6 @@ const MainLayout: React.FC = () => {
         onSettings={() => {
           setIsSidebarOpen(false) // Close sidebar on mobile/if needed
           setIsSettingsOpen(true)
-        }}
-        onMetronome={() => {
-          setIsSidebarOpen(false)
-          useMetronomeStore.getState().open()
         }}
       />
       <main
@@ -92,6 +89,10 @@ const MainLayout: React.FC = () => {
           <Suspense fallback={<ScreenPending />}>
             <StatisticsPage onOpenSidebar={() => setIsSidebarOpen(true)} />
           </Suspense>
+        ) : activeCategory === 'tools' ? (
+          <Suspense fallback={<ScreenPending />}>
+            <ToolsPage onOpenSidebar={() => setIsSidebarOpen(true)} />
+          </Suspense>
         ) : (
           <FileBrowser
             searchQuery={searchQuery}
@@ -103,11 +104,7 @@ const MainLayout: React.FC = () => {
         )}
       </main>
 
-      <BottomNav
-        activeTab={activeCategory}
-        setActiveTab={setActiveCategory}
-        onMetronome={() => useMetronomeStore.getState().open()}
-      />
+      <BottomNav activeTab={activeCategory} setActiveTab={goTo} />
 
       <TabViewerHost />
 

@@ -1,5 +1,6 @@
 import React from 'react'
-import { Minus, Play, Plus, Square } from 'lucide-react'
+import { Play, Square } from 'lucide-react'
+import { Stepper } from '../components/Stepper'
 import type { ISpeedTrainer } from '../../../shared/speedTrainer'
 
 export type CountIn = 'off' | 'start' | 'repeat'
@@ -30,44 +31,6 @@ interface GpPracticePageProps {
   fretboard: boolean
   onFretboardChange: (on: boolean) => void
 }
-
-const Stepper: React.FC<{
-  label: string
-  value: number
-  unit?: string
-  min: number
-  max: number
-  step?: number
-  disabled?: boolean
-  onChange: (value: number) => void
-}> = ({ label, value, unit = '', min, max, step = 1, disabled, onChange }) => (
-  <div className="stepper-row">
-    <span>{label}</span>
-    <div className="stepper">
-      <button
-        type="button"
-        aria-label={`${label}, less`}
-        disabled={disabled || value <= min}
-        onClick={() => onChange(Math.max(min, value - step))}
-      >
-        <Minus size={14} />
-      </button>
-      <output>
-        {value > 0 && min < 0 ? '+' : ''}
-        {value}
-        {unit}
-      </output>
-      <button
-        type="button"
-        aria-label={`${label}, more`}
-        disabled={disabled || value >= max}
-        onClick={() => onChange(Math.min(max, value + step))}
-      >
-        <Plus size={14} />
-      </button>
-    </div>
-  </div>
-)
 
 const COUNT_IN: { id: CountIn; label: string }[] = [
   { id: 'off', label: 'Off' },
