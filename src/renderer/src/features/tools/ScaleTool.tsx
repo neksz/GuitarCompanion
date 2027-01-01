@@ -27,6 +27,7 @@ export const ScaleTool: React.FC = () => {
   const [patternId, setPatternId] = useState(PATTERNS[0].id)
   const [labels, setLabels] = useState<'notes' | 'degrees'>('notes')
   const [position, setPosition] = useState<number | null>(null)
+  const [sounding, setSounding] = useState<number | null>(null)
   const stop = useRef<() => void>(undefined)
   useEffect(() => () => stop.current?.(), [])
 
@@ -41,6 +42,7 @@ export const ScaleTool: React.FC = () => {
         string,
         fret,
         label: labels === 'notes' ? noteName(open + fret) : DEGREE_NAMES[interval],
+        lit: open + fret === sounding,
         tone: !inPosition ? 'dim' : interval === 0 ? 'root' : 'note'
       })
     }
@@ -50,13 +52,14 @@ export const ScaleTool: React.FC = () => {
     const start = tuning[0] + ((root - tuning[0] + 120) % 12)
     const up = [...pattern.intervals, 12].map((i) => start + i)
     stop.current?.()
-    stop.current = playPitches([...up, ...up.slice(0, -1).reverse()], 0.32)
+    const run = [...up, ...up.slice(0, -1).reverse()]
+    stop.current = playPitches(run, 0.32, (i) => setSounding(i === null ? null : run[i]))
   }
 
   return (
     <>
-      <NotePicker value={root} onChange={setRoot} />
-      <div className="tool-fields">
+      <div className="tool-fields tool-bar">
+        <NotePicker value={root} onChange={setRoot} />
         <label className="tool-field">
           Scale or arpeggio
           <SelectField value={patternId} options={PATTERN_OPTIONS} onChange={setPatternId} />
@@ -64,7 +67,9 @@ export const ScaleTool: React.FC = () => {
         <TuningPicker />
       </div>
       <h2 className="tool-result">
-        {noteName(root)} {pattern.name.toLowerCase()}
+        <span key={`${root} ${patternId}`} className="swap-in">
+          {noteName(root)} {pattern.name.toLowerCase()}
+        </span>
         <small>{pattern.intervals.map((i) => noteName(root + i)).join('  ')}</small>
       </h2>
       <Fretboard

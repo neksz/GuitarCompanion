@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import type { ChordShape } from '../../../shared/music'
 
 const GAP = 15
@@ -12,6 +12,7 @@ export const ChordDiagram: React.FC<{
   label: string
   onClick?: () => void
 }> = ({ shape, label, onClick }) => {
+  const [strums, setStrums] = useState(0)
   const frets = shape.filter((f): f is number => !!f)
   const highest = Math.max(0, ...frets)
   const first = highest <= 4 ? 1 : Math.min(...frets)
@@ -20,8 +21,23 @@ export const ChordDiagram: React.FC<{
   const bottom = TOP + rows * FRET
   const x = (string: number): number => LEFT + string * GAP
   return (
-    <button type="button" className="chord-diagram" onClick={onClick} aria-label={label}>
-      <svg viewBox={`0 0 ${width} ${bottom + 6}`} width={width} height={bottom + 6} aria-hidden>
+    <button
+      type="button"
+      className="chord-diagram"
+      onClick={() => {
+        setStrums(strums + 1)
+        onClick?.()
+      }}
+      aria-label={label}
+    >
+      <svg
+        key={strums}
+        className={strums > 0 ? 'strummed' : ''}
+        viewBox={`0 0 ${width} ${bottom + 6}`}
+        width={width}
+        height={bottom + 6}
+        aria-hidden
+      >
         {Array.from({ length: rows + 1 }, (_, i) => (
           <line
             key={i}
@@ -39,7 +55,14 @@ export const ChordDiagram: React.FC<{
         )}
         {shape.map((fret, string) => (
           <React.Fragment key={string}>
-            <line x1={x(string)} x2={x(string)} y1={TOP} y2={bottom} />
+            <line
+              x1={x(string)}
+              x2={x(string)}
+              y1={TOP}
+              y2={bottom}
+              className={fret === null ? '' : 'string'}
+              style={{ animationDelay: `${string * 30}ms` }}
+            />
             {fret === null || fret === 0 ? (
               <text x={x(string)} y={TOP - 6} textAnchor="middle">
                 {fret === null ? '×' : '○'}

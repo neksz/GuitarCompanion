@@ -137,7 +137,12 @@ const Player: React.FC<{ file: IAudioFile; onChange: (file: IAudioFile) => void 
       </div>
       <div className="tool-actions">
         <button type="button" className="btn btn-primary" onClick={toggle} disabled={broken}>
-          {playing ? <Pause size={16} /> : <Play size={16} />} {playing ? 'Pause' : 'Play'}
+          {playing ? (
+            <Pause size={16} className="icon-swap" />
+          ) : (
+            <Play size={16} className="icon-swap" />
+          )}{' '}
+          {playing ? 'Pause' : 'Play'}
         </button>
         <button
           type="button"

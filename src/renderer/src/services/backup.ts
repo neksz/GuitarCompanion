@@ -16,7 +16,12 @@ import { notifyLibraryChanged } from './connection'
 import { playSessionService } from './PlaySessionService'
 import { practiceStore } from './practiceStore'
 
-const DEVICE_KEYS = ['guitar_companion_metronome_config', 'gc_tool_tuning', 'gc_idle_minutes']
+const DEVICE_KEYS = [
+  'guitar_companion_metronome_config',
+  'gc_tool_tuning',
+  'gc_idle_minutes',
+  'gc_ear_training'
+]
 
 export type Progress = (text: string, done: number, total: number) => void
 

@@ -3,6 +3,7 @@ import { NOTE_NAMES, noteName } from '../../../../shared/music'
 import { Fretboard, type FretMark } from '../../components/Fretboard'
 import { playPitches } from '../../services/guitarSound'
 import { Chips, TuningPicker } from './Pickers'
+import { ToolSplit } from './ToolSplit'
 import { useToolTuning } from './toolTuning'
 
 interface Spot {
@@ -21,8 +22,9 @@ const randomSpot = (strings: number, last?: Spot): Spot => {
   }
 }
 
-const Quiz: React.FC<{ tuning: number[] }> = ({ tuning }) => {
-  const [mode, setMode] = useState<'name' | 'find'>('name')
+type Mode = 'name' | 'find'
+
+const Quiz: React.FC<{ tuning: number[]; mode: Mode }> = ({ tuning, mode }) => {
   const [spot, setSpot] = useState(() => randomSpot(tuning.length))
   const [wrong, setWrong] = useState<Spot[]>([])
   const [wrongNames, setWrongNames] = useState<number[]>([])
@@ -63,18 +65,6 @@ const Quiz: React.FC<{ tuning: number[] }> = ({ tuning }) => {
 
   return (
     <>
-      <Chips
-        label="Kind of question"
-        value={mode}
-        onChange={(m) => {
-          setMode(m)
-          next()
-        }}
-        options={[
-          { value: 'name', label: 'Name the note' },
-          { value: 'find', label: 'Find the note' }
-        ]}
-      />
       <div className="quiz-head" aria-live="polite">
         <h2>
           {mode === 'name'
@@ -128,10 +118,25 @@ const Quiz: React.FC<{ tuning: number[] }> = ({ tuning }) => {
 
 export const NoteQuiz: React.FC = () => {
   const tuning = useToolTuning((s) => s.pitches)
+  const [mode, setMode] = useState<Mode>('name')
   return (
-    <>
-      <TuningPicker />
-      <Quiz key={tuning.join()} tuning={tuning} />
-    </>
+    <ToolSplit
+      controls={
+        <>
+          <Chips
+            label="Kind of question"
+            value={mode}
+            onChange={setMode}
+            options={[
+              { value: 'name', label: 'Name the note' },
+              { value: 'find', label: 'Find the note' }
+            ]}
+          />
+          <TuningPicker />
+        </>
+      }
+    >
+      <Quiz key={`${mode} ${tuning.join()}`} tuning={tuning} mode={mode} />
+    </ToolSplit>
   )
 }

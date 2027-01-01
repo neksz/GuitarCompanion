@@ -4,6 +4,7 @@ import {
   mergeRecords,
   parseRecords,
   type IDrawingRecord,
+  type IEarRecord,
   type IGoalRecord,
   type IResumeRecord,
   type IRoutineRecord,
@@ -28,6 +29,7 @@ interface RecordByKind {
   setlist: ISetlistRecord
   goal: IGoalRecord
   take: ITakeRecord
+  ear: IEarRecord
 }
 type Kind = keyof RecordByKind
 

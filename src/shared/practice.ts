@@ -142,6 +142,27 @@ export interface ITakeRecord extends RecordBase {
   createdAt: string
 }
 
+/** What ear training knows about one interval, scale degree, chord... */
+export interface IEarItem {
+  /** The last first tries, 1 for right and 0 for wrong. */
+  recent: number[]
+  /** How long right answers take, as a moving average. */
+  ms?: number
+  /** The day of the last miss, until it was right on a later one. */
+  missedOn?: string
+  /** How often it was answered with what, right answers included. */
+  mixed: Record<string, number>
+}
+
+/** Progress in one ear training exercise. */
+export interface IEarRecord extends RecordBase {
+  kind: 'ear'
+  exercise: string
+  items: Record<string, IEarItem>
+  /** One entry for each day and level, the latest last. */
+  days: { day: string; level: number; asked: number; right: number; hearings: number }[]
+}
+
 export type PracticeRecord =
   | ISectionRecord
   | ISongRecord
@@ -151,6 +172,7 @@ export type PracticeRecord =
   | ISetlistRecord
   | IGoalRecord
   | ITakeRecord
+  | IEarRecord
 
 /** Long enough for every device to hear that something was removed. */
 const KEEP_DELETED_MS = 180 * 24 * 60 * 60 * 1000

@@ -226,6 +226,15 @@ export function findChordShapes(
   return result
 }
 
+/** The pitches of a chord name like "F#m", as a guitar would play them. */
+export function chordPitches(name: string): number[] {
+  const [, root, suffix] = name.match(/^([A-G]#?)(.*)$/) ?? ['', 'C', '']
+  const type = CHORD_TYPES.find((t) => t.suffix === suffix) ?? CHORD_TYPES[0]
+  const index = NOTE_NAMES.indexOf(root as (typeof NOTE_NAMES)[number])
+  const shape = findChordShapes(index, type, STANDARD_TUNING, 1)[0] ?? []
+  return shape.flatMap((fret, string) => (fret === null ? [] : [STANDARD_TUNING[string] + fret]))
+}
+
 /** Names for a set of pitches, the likeliest first. */
 export function nameChord(pitches: number[]): string[] {
   const classes = [...new Set(pitches.map(mod12))]

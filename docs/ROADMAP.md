@@ -78,6 +78,7 @@ The installed player library (alphaTab 1.8.4) already has count-in, mute, solo, 
 - [x] Record yourself, listen back and keep chosen takes with the song
 - [x] Practice with your own audio files at slower speed without changing pitch, with loops
 - [x] Ear training: intervals, chords and scales
+- [x] **(new)** Relative pitch: notes, melodies and progressions in a key, singing with a live pitch line, answers on the neck or a real guitar, and saved progress that decides what is asked
 - [x] Fretboard note quiz
 - [x] **(new)** Simple drone or chord loop to improvise over
 
@@ -97,7 +98,7 @@ Recording needs microphone permission, including a macOS build setting that is m
 
 ## Left out on purpose
 
-- Scoring your playing through the microphone: unreliable for chords and a very large project
+- Scoring your playing through the microphone: unreliable for chords and a very large project. Ear training only listens for single notes
 - Built-in lessons, social features and leaderboards
 - A tuner
 - A "no retuning needed" filter and sorting by tuning distance: the existing filters are enough

@@ -1,184 +1,135 @@
-import React, { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Volume2 } from 'lucide-react'
-import { CHORD_TYPES, INTERVAL_NAMES, SCALES } from '../../../../shared/music'
-import { playPitches } from '../../services/guitarSound'
+import React, { useEffect, useState } from 'react'
+import { Headphones, Volume2 } from 'lucide-react'
+import { currentLevel, EXERCISES, levelDone, type EarExercise } from '../../../../shared/ear'
+import { useNavigation } from '../../services/navigation'
+import { useRecords } from '../../services/practiceStore'
+import { choiceLabel, type EarChoice } from './ear/earChoice'
+import { EarExercises } from './ear/EarExercises'
+import { EarHelp } from './ear/EarHelp'
+import { EarListen } from './ear/EarListen'
+import { EarProgress } from './ear/EarProgress'
+import { EarQuiz } from './ear/EarQuiz'
+import { EarSetup } from './ear/EarSetup'
+import { useEarSettings } from './ear/earSettings'
 import { Chips } from './Pickers'
+import { ToolSplit } from './ToolSplit'
 
-type Kind = 'intervals' | 'chords' | 'scales'
-interface Item {
-  name: string
-  notes: number[]
-}
-
-const pickChords = (ids: string[]): Item[] =>
-  CHORD_TYPES.filter((t) => ids.includes(t.id)).map((t) => ({ name: t.label, notes: t.intervals }))
-const pickScales = (names: string[]): Item[] =>
-  SCALES.filter((s) => names.includes(s.name)).map((s) => ({
-    name: s.name,
-    notes: [...s.intervals, 12]
-  }))
-const pickIntervals = (steps: number[]): Item[] =>
-  steps.map((i) => ({ name: INTERVAL_NAMES[i], notes: [0, i] }))
-
-const LEVELS: Record<Kind, [Item[], Item[]]> = {
-  intervals: [
-    pickIntervals([3, 4, 5, 7, 12]),
-    pickIntervals([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
-  ],
-  chords: [
-    pickChords(['maj', 'min', '5', '7']),
-    pickChords(['maj', 'min', '7', 'maj7', 'm7', 'sus2', 'sus4', 'dim', 'aug'])
-  ],
-  scales: [
-    pickScales(['Minor pentatonic', 'Major pentatonic', 'Major (Ionian)', 'Minor (Aeolian)']),
-    pickScales([
-      'Major (Ionian)',
-      'Minor (Aeolian)',
-      'Blues',
-      'Dorian',
-      'Phrygian',
-      'Lydian',
-      'Mixolydian',
-      'Harmonic minor'
-    ])
-  ]
-}
-
-interface Question {
-  item: Item
-  root: number
-  /** Intervals: both notes at once instead of one after the other. */
-  together: boolean
-}
-
-const newQuestion = (items: Item[], last?: Question): Question => {
-  const others = items.filter((i) => i.name !== last?.item.name)
-  return {
-    item: others[Math.floor(Math.random() * others.length)],
-    root: 48 + Math.floor(Math.random() * 12),
-    together: Math.random() < 0.3
-  }
-}
+const MIX: EarExercise[] = ['degrees', 'melody', 'progressions', 'intervals', 'chords']
 
 export const EarTool: React.FC = () => {
-  const [kind, setKind] = useState<Kind>('intervals')
-  const [level, setLevel] = useState(0)
-  const [question, setQuestion] = useState<Question | null>(null)
-  const [wrong, setWrong] = useState<string[]>([])
-  const [done, setDone] = useState(false)
-  const [score, setScore] = useState({ right: 0, asked: 0 })
-  const stop = useRef<() => void>(undefined)
-  useEffect(() => () => stop.current?.(), [])
+  const [choice, setChoice] = useState<EarChoice>('degrees')
+  /** Phones show the list first and then one exercise. Wider screens show both. */
+  const [opened, setOpened] = useState(false)
+  const [chosen, setChosen] = useState<Partial<Record<EarExercise, number>>>({})
+  const [screen, setScreen] = useState<'start' | 'quiz' | 'listen'>('start')
+  const settings = useEarSettings()
+  const records = useRecords('ear')
 
-  const items = LEVELS[kind][level]
+  const recordOf = (e: EarExercise): (typeof records)[number] | undefined =>
+    records.find((r) => r.exercise === e)
+  const levelFor = (e: EarExercise): number => chosen[e] ?? currentLevel(e, recordOf(e))
 
-  const play = (q: Question, notes = q.item.notes): void => {
-    stop.current?.()
-    const gap = kind === 'chords' || (kind === 'intervals' && q.together) ? 0.02 : 0.42
-    stop.current = playPitches(
-      notes.map((n) => q.root + n),
-      gap
-    )
+  const exercise = choice === 'mix' ? null : choice
+  const exercises = exercise
+    ? [exercise]
+    : settings.answerWith === 'mic'
+      ? [...MIX, 'sing' as const]
+      : MIX
+  const level = exercise ? levelFor(exercise) : 0
+  const record = exercise ? recordOf(exercise) : undefined
+  const levels = exercise ? EXERCISES[exercise].levels : []
+  const inKey = exercises.some((e) => EXERCISES[e].inKey)
+  const ready = exercise && level + 1 < levels.length && levelDone(exercise, level, record)
+  const setLevel = (l: number): void => {
+    if (exercise) setChosen({ ...chosen, [exercise]: l })
+    setScreen('start')
   }
-  const ask = (): void => {
-    const next = newQuestion(items, question ?? undefined)
-    setQuestion(next)
-    setWrong([])
-    setDone(false)
-    play(next)
-  }
-  const restart = (): void => {
-    stop.current?.()
-    setQuestion(null)
-    setWrong([])
-    setDone(false)
-    setScore({ right: 0, asked: 0 })
-  }
-  const answer = (item: Item): void => {
-    if (!question) return
-    const right = item.name === question.item.name
-    if (wrong.length === 0) {
-      setScore((s) => ({ right: s.right + (right ? 1 : 0), asked: s.asked + 1 }))
-    }
-    if (right) setDone(true)
-    else {
-      setWrong((w) => [...w, item.name])
-      // Hearing the mistaken one next to the right one is where the learning happens
-      play(question, item.notes)
-    }
-  }
+
+  useEffect(() => {
+    if (!opened) return
+    const back = (): void => (screen === 'start' ? setOpened(false) : setScreen('start'))
+    useNavigation.setState({ inner: { title: choiceLabel(choice), back } })
+    return () => useNavigation.setState({ inner: null })
+  }, [opened, choice, screen])
 
   return (
-    <>
-      <div className="tool-actions">
-        <Chips
-          label="What to recognize"
-          value={kind}
-          onChange={(k) => {
-            setKind(k)
-            restart()
+    <ToolSplit
+      className={`ear ${opened ? 'opened' : ''} ${screen === 'start' ? '' : 'practising'}`}
+      controls={
+        <EarExercises
+          value={choice}
+          records={records}
+          onChange={(c) => {
+            setChoice(c)
+            setScreen('start')
+            setOpened(true)
           }}
-          options={[
-            { value: 'intervals', label: 'Intervals' },
-            { value: 'chords', label: 'Chords' },
-            { value: 'scales', label: 'Scales' }
-          ]}
         />
-        <Chips
-          label="Difficulty"
-          value={level}
-          onChange={(l) => {
-            setLevel(l)
-            restart()
-          }}
-          options={[
-            { value: 0, label: 'Easy' },
-            { value: 1, label: 'Hard' }
-          ]}
-        />
+      }
+    >
+      <div className="ear-top">
+        {exercise && (
+          <Chips
+            label="Level"
+            value={level}
+            onChange={setLevel}
+            options={levels.map((l, value) => ({ value, label: l.label }))}
+          />
+        )}
+        <EarHelp exercise={choice} title={choiceLabel(choice)} />
       </div>
-      {!question ? (
-        <button type="button" className="btn btn-primary" onClick={ask}>
-          <Volume2 size={16} /> Start
-        </button>
-      ) : (
+
+      {screen === 'quiz' && (
+        <EarQuiz
+          key={`${choice}-${level}`}
+          exercises={exercises}
+          levelFor={levelFor}
+          onStop={() => setScreen('start')}
+          onListen={() => setScreen('listen')}
+        />
+      )}
+      {screen === 'listen' && (
+        <EarListen
+          key={`${choice}-${level}`}
+          exercises={exercises}
+          levelFor={levelFor}
+          onEnd={() => setScreen('start')}
+        />
+      )}
+      {screen === 'start' && (
         <>
-          <div className="quiz-head" aria-live="polite">
-            <h2>
-              {done ? question.item.name : wrong.length > 0 ? 'Not that one' : 'What was that?'}
-            </h2>
-            <span>
-              {score.right} of {score.asked} right at first try
-            </span>
-          </div>
+          <EarSetup
+            answers={inKey && choice !== 'sing'}
+            inKey={inKey}
+            intervals={exercises.includes('intervals')}
+          />
           <div className="tool-actions">
-            <button type="button" className="btn btn-quiet" onClick={() => play(question)}>
-              <Volume2 size={16} /> Play again
+            <button type="button" className="btn btn-primary" onClick={() => setScreen('quiz')}>
+              <Volume2 size={16} /> Start
             </button>
-            {done && (
-              <button type="button" className="btn btn-primary" onClick={ask} autoFocus>
-                Next <ArrowRight size={16} />
-              </button>
-            )}
+            <button type="button" className="btn btn-quiet" onClick={() => setScreen('listen')}>
+              <Headphones size={16} /> Just listen
+            </button>
           </div>
-          <div className="answer-grid">
-            {items.map((item) => (
+          {ready && (
+            <div className="ear-note">
+              <p>
+                You were good at this level on your last two days. You are ready for the next one.
+              </p>
               <button
-                key={item.name}
                 type="button"
-                className={`answer ${done && item.name === question.item.name ? 'good' : ''} ${wrong.includes(item.name) ? 'bad' : ''}`}
-                disabled={done || wrong.includes(item.name)}
-                onClick={() => answer(item)}
+                className="btn btn-quiet btn-small"
+                onClick={() => setLevel(level + 1)}
               >
-                {item.name}
+                Go to {levels[level + 1].label}
               </button>
-            ))}
-          </div>
-          {wrong.length > 0 && !done && (
-            <p className="panel-hint">That was the one you picked. Play the question again.</p>
+            </div>
+          )}
+          {exercise && record && record.days.length > 0 && (
+            <EarProgress exercise={exercise} level={level} record={record} />
           )}
         </>
       )}
-    </>
+    </ToolSplit>
   )
 }

@@ -4,6 +4,7 @@ import { UploadModal } from './UploadModal'
 import { ConfirmationModal } from './ConfirmationModal'
 import { preloadScreens } from './lazyScreens'
 import { Icons } from '../components/Icons'
+import { SettingsButton } from '../components/SettingsButton'
 import { api } from '../services/api'
 import { capoOptions, type ISelectOption } from '../components/selectOptions'
 import { showError } from '../services/dialogs'
@@ -51,6 +52,7 @@ interface FileBrowserProps {
   searchQuery?: string
   activeCategory: string
   onOpenSidebar?: () => void
+  onSettings: () => void
   onSearch?: (query: string) => void
   refreshTrigger?: number
 }
@@ -59,6 +61,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   searchQuery = '',
   activeCategory = 'all',
   onOpenSidebar,
+  onSettings,
   onSearch,
   refreshTrigger
 }) => {
@@ -1267,6 +1270,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 <Icons.Upload size={18} />
                 <span className="desktop-only">Upload Tab</span>
               </label>
+              <SettingsButton onClick={onSettings} />
             </div>
           </div>
 

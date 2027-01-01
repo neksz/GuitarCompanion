@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { NOTE_NAMES, noteName, TUNINGS } from '../../../../shared/music'
 import { setToolTuning, useToolTuning } from './toolTuning'
+import { SelectionThumb } from '../../components/SelectionThumb'
 import { SelectField } from '../../components/SelectField'
 import { toOptions } from '../../components/selectOptions'
 
@@ -17,13 +18,15 @@ export const Chips = <T extends string | number>({
   onChange: (value: T) => void
   square?: boolean
 }): React.JSX.Element => (
-  <div className="chip-row" role="group" aria-label={label}>
+  <div className={`chip-row has-thumb ${square ? 'squares' : ''}`} role="group" aria-label={label}>
+    <SelectionThumb value={value} />
     {options.map((o) => (
       <button
         key={o.value}
         type="button"
         className={`chip ${square ? 'square' : ''} ${o.value === value ? 'on' : ''}`}
         aria-pressed={o.value === value}
+        data-active={o.value === value}
         onClick={() => onChange(o.value)}
       >
         {o.label}

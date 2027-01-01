@@ -1,6 +1,7 @@
 import { RECORDING_PREFIX } from '../../../shared/megaFolder'
 import type { ITakeRecord } from '../../../shared/practice'
 import { api } from './api'
+import { audioContext } from './guitarSound'
 import { newId, removeRecord, saveRecord } from './practiceStore'
 
 const TYPES = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg;codecs=opus']
@@ -15,6 +16,8 @@ export async function startRecording(): Promise<{
   stop: () => Promise<IRecording>
   /** Also turns the microphone off. */
   cancel: () => void
+  /** How loud it is right now, from 0 to 1. */
+  level: () => number
 }> {
   const stream = await navigator.mediaDevices.getUserMedia({
     // These are made for speech, and cut off or pump the sound of a guitar
@@ -24,7 +27,21 @@ export async function startRecording(): Promise<{
   const recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 128_000 })
   const parts: Blob[] = []
   const startedAt = performance.now()
-  const release = (): void => stream.getTracks().forEach((track) => track.stop())
+  const source = audioContext().createMediaStreamSource(stream)
+  const analyser = source.context.createAnalyser()
+  analyser.fftSize = 2048
+  source.connect(analyser)
+  const samples = new Float32Array(analyser.fftSize)
+  const level = (): number => {
+    analyser.getFloatTimeDomainData(samples)
+    const mean = samples.reduce((sum, s) => sum + s * s, 0) / samples.length
+    // Quiet playing should still be seen to arrive
+    return Math.min(1, 1.6 * mean ** 0.25 - 0.1)
+  }
+  const release = (): void => {
+    source.disconnect()
+    stream.getTracks().forEach((track) => track.stop())
+  }
   recorder.ondataavailable = (e) => parts.push(e.data)
   const finished = new Promise<IRecording>((resolve) => {
     recorder.onstop = () => {
@@ -40,7 +57,7 @@ export async function startRecording(): Promise<{
     if (recorder.state !== 'inactive') recorder.stop()
     return finished
   }
-  return { stop, cancel: () => void stop() }
+  return { stop, cancel: () => void stop(), level }
 }
 
 export const recordingError = (err: unknown): string => {

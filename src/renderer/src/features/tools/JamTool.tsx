@@ -1,18 +1,17 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Play, Square, X } from 'lucide-react'
-import {
-  CHORD_TYPES,
-  findChordShapes,
-  keyChords,
-  noteName,
-  pitchToHz,
-  SCALES,
-  STANDARD_TUNING
-} from '../../../../shared/music'
+import { chordPitches, keyChords, noteName, SCALES } from '../../../../shared/music'
 import { Fretboard } from '../../components/Fretboard'
 import { Stepper } from '../../components/Stepper'
-import { audioContext, loadGuitar, playPitch, type Stop } from '../../services/guitarSound'
+import {
+  audioContext,
+  loadGuitar,
+  playPitch,
+  startDrone,
+  type Stop
+} from '../../services/guitarSound'
 import { Chips, NotePicker } from './Pickers'
+import { ToolSplit } from './ToolSplit'
 import { useToolTuning } from './toolTuning'
 
 const PROGRESSIONS = {
@@ -28,44 +27,6 @@ const PROGRESSIONS = {
     { name: '1 4 5', steps: [0, 3, 4, 0] },
     { name: '12-bar blues', steps: [0, 0, 0, 0, 3, 3, 0, 0, 4, 3, 0, 4] }
   ]
-}
-
-/** The pitches of a chord name like "F#m", as a guitar would play them. */
-function chordPitches(name: string): number[] {
-  const [, root, suffix] = name.match(/^([A-G]#?)(.*)$/) ?? ['', 'C', '']
-  const type = CHORD_TYPES.find((t) => t.suffix === suffix) ?? CHORD_TYPES[0]
-  const index = Array.from({ length: 12 }, (_, i) => noteName(i)).indexOf(root)
-  const shape = findChordShapes(index, type, STANDARD_TUNING, 1)[0] ?? []
-  return shape.flatMap((fret, string) => (fret === null ? [] : [STANDARD_TUNING[string] + fret]))
-}
-
-/** Root and fifth, held until stopped. */
-function startDrone(root: number): () => void {
-  const ctx = audioContext()
-  const out = ctx.createGain()
-  const filter = ctx.createBiquadFilter()
-  filter.type = 'lowpass'
-  filter.frequency.value = 700
-  out.gain.setValueAtTime(0, ctx.currentTime)
-  out.gain.linearRampToValueAtTime(0.16, ctx.currentTime + 1.2)
-  filter.connect(out).connect(ctx.destination)
-  const oscillators = [0, 7, 12].flatMap((interval) =>
-    // Two slightly apart sound like a held string instead of a test tone
-    [-3, 3].map((detune) => {
-      const osc = ctx.createOscillator()
-      osc.type = 'sawtooth'
-      osc.frequency.value = pitchToHz(36 + root + interval)
-      osc.detune.value = detune
-      osc.connect(filter)
-      osc.start()
-      return osc
-    })
-  )
-  return () => {
-    out.gain.cancelScheduledValues(ctx.currentTime)
-    out.gain.setTargetAtTime(0, ctx.currentTime, 0.15)
-    oscillators.forEach((osc) => osc.stop(ctx.currentTime + 1))
-  }
 }
 
 export const JamTool: React.FC = () => {
@@ -140,33 +101,68 @@ export const JamTool: React.FC = () => {
 
   const scale = SCALES.find((s) => s.name === (minor ? 'Minor pentatonic' : 'Major pentatonic'))!
 
+  // The notes of the chord that is sounding are the safest ones to land on
+  const landing =
+    current < 0 ? [] : chordPitches(chords[steps[current]] ?? chords[0]).map((p) => p % 12)
+
   return (
-    <>
-      <Chips
-        label="Kind of backing"
-        value={kind}
-        onChange={setKind}
-        options={[
-          { value: 'chords', label: 'Chord loop' },
-          { value: 'drone', label: 'Drone' }
-        ]}
-      />
-      <NotePicker label="Key" value={key} onChange={setKey} />
-      <Chips
-        label="Major or minor"
-        value={mode}
-        onChange={(m) => {
-          setMode(m)
-          setSteps(PROGRESSIONS[m][0].steps)
-        }}
-        options={[
-          { value: 'major', label: 'Major' },
-          { value: 'minor', label: 'Minor' }
-        ]}
-      />
+    <ToolSplit
+      controls={
+        <>
+          <Chips
+            label="Kind of backing"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: 'chords', label: 'Chord loop' },
+              { value: 'drone', label: 'Drone' }
+            ]}
+          />
+          <NotePicker label="Key" value={key} onChange={setKey} />
+          <Chips
+            label="Major or minor"
+            value={mode}
+            onChange={(m) => {
+              setMode(m)
+              setSteps(PROGRESSIONS[m][0].steps)
+            }}
+            options={[
+              { value: 'major', label: 'Major' },
+              { value: 'minor', label: 'Minor' }
+            ]}
+          />
+          {kind === 'chords' && (
+            <div className="tool-narrow">
+              <Stepper
+                label="Tempo"
+                unit=" BPM"
+                value={bpm}
+                min={40}
+                max={220}
+                step={5}
+                onChange={setBpm}
+              />
+            </div>
+          )}
+          <button
+            type="button"
+            className={`btn ${playing ? 'btn-quiet' : 'btn-primary'}`}
+            disabled={kind === 'chords' && steps.length === 0 && !playing}
+            onClick={() => setPlaying(!playing)}
+          >
+            {playing ? (
+              <Square size={16} className="icon-swap" />
+            ) : (
+              <Play size={16} className="icon-swap" />
+            )}
+            {playing ? 'Stop' : 'Start'}
+          </button>
+        </>
+      }
+    >
       {kind === 'chords' && (
         <>
-          <div className="jam-chords">
+          <div className="jam-chords" style={{ '--bar': `${240 / bpm}s` } as React.CSSProperties}>
             {steps.map((step, i) => (
               <button
                 key={i}
@@ -210,31 +206,15 @@ export const JamTool: React.FC = () => {
               ))}
             </div>
           </div>
-          <div className="tool-narrow">
-            <Stepper
-              label="Tempo"
-              unit=" BPM"
-              value={bpm}
-              min={40}
-              max={220}
-              step={5}
-              onChange={setBpm}
-            />
-          </div>
         </>
       )}
-      <button
-        type="button"
-        className={`btn ${playing ? 'btn-quiet' : 'btn-primary'}`}
-        disabled={kind === 'chords' && steps.length === 0 && !playing}
-        onClick={() => setPlaying(!playing)}
-      >
-        {playing ? <Square size={16} /> : <Play size={16} />}
-        {playing ? 'Stop' : 'Start'}
-      </button>
       <h2 className="tool-result">
-        {noteName(key)} {scale.name.toLowerCase()}
-        <small>Always fits over this</small>
+        <span key={`${key} ${mode}`} className="swap-in">
+          {noteName(key)} {scale.name.toLowerCase()}
+        </span>
+        <small>
+          {landing.length > 0 ? 'Notes of the chord light up' : 'Always fits over this'}
+        </small>
       </h2>
       <Fretboard
         tuning={tuning}
@@ -246,10 +226,11 @@ export const JamTool: React.FC = () => {
               string,
               fret,
               label: noteName(open + fret),
+              lit: landing.includes((open + fret) % 12),
               tone: (open + fret) % 12 === key ? ('root' as const) : ('note' as const)
             }))
         )}
       />
-    </>
+    </ToolSplit>
   )
 }

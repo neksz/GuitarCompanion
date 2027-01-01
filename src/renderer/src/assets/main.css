@@ -267,16 +267,8 @@ input[type='number'] {
     align-items: center !important;
     gap: 6px !important;
     max-width: 100% !important;
-    overflow-x: auto !important;
-    overflow-y: hidden !important;
-    scrollbar-width: none !important;
-    -ms-overflow-style: none !important;
-    -webkit-overflow-scrolling: touch !important;
+    flex-wrap: wrap !important;
     padding-bottom: 2px !important;
-  }
-
-  .metadata-row::-webkit-scrollbar {
-    display: none !important;
   }
 
   .desktop-only-inline-badges {

@@ -2680,6 +2680,16 @@ export const GpViewer: React.FC<TabViewerProps> = ({
               )}
             </div>
 
+            {/* Phones have no room for the slider, so this opens it */}
+            <button
+              type="button"
+              className="gp-btn-player-icon gp-speed-btn"
+              onClick={() => setIsMobileToolsOpen(true)}
+              aria-label={`Playback speed, ${Math.round(playbackSpeed * 100)}%`}
+            >
+              {Math.round(playbackSpeed * 100)}%
+            </button>
+
             {/* Center: Tempo / Playback Speed Slider & Presets */}
             <div className="gp-player-center">
               <div className="gp-speed-control-wrap">
@@ -2728,6 +2738,7 @@ export const GpViewer: React.FC<TabViewerProps> = ({
                   className="gp-btn-player-icon"
                   onClick={handleToggleMute}
                   title={isMuted ? 'Unmute' : 'Mute'}
+                  aria-label={isMuted ? 'Unmute' : 'Mute'}
                 >
                   {isMuted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
                 </button>

@@ -384,13 +384,15 @@ export const MetronomeModal: React.FC = () => {
           </button>
           {!isPracticeCollapsed && (
             <div className="collapsible-body-content">
-              <div className="chip-row" role="group" aria-label="Clicks per beat">
+              <div className="chip-row has-thumb" role="group" aria-label="Clicks per beat">
+                <SelectionThumb value={subdivision} />
                 {SUBDIVISIONS.map((d) => (
                   <button
                     key={d.clicks}
                     type="button"
                     className={`chip ${subdivision === d.clicks ? 'on' : ''}`}
                     aria-pressed={subdivision === d.clicks}
+                    data-active={subdivision === d.clicks}
                     onClick={() => setSubdivision(d.clicks)}
                   >
                     {d.label}

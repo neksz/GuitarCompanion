@@ -98,17 +98,24 @@ const MainLayout: React.FC = () => {
       >
         {activeCategory === 'statistics' ? (
           <Suspense fallback={<ScreenPending />}>
-            <StatisticsPage onOpenSidebar={() => setIsSidebarOpen(true)} />
+            <StatisticsPage
+              onOpenSidebar={() => setIsSidebarOpen(true)}
+              onSettings={() => setIsSettingsOpen(true)}
+            />
           </Suspense>
         ) : activeCategory === 'tools' ? (
           <Suspense fallback={<ScreenPending />}>
-            <ToolsPage onOpenSidebar={() => setIsSidebarOpen(true)} />
+            <ToolsPage
+              onOpenSidebar={() => setIsSidebarOpen(true)}
+              onSettings={() => setIsSettingsOpen(true)}
+            />
           </Suspense>
         ) : (
           <FileBrowser
             searchQuery={searchQuery}
             activeCategory={activeCategory}
             onOpenSidebar={() => setIsSidebarOpen(true)}
+            onSettings={() => setIsSettingsOpen(true)}
             onSearch={setSearchQuery}
             refreshTrigger={settingsVersion}
           />

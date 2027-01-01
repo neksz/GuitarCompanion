@@ -21,55 +21,60 @@ export const CapoTool: React.FC = () => {
   const shapesKey = (easy as readonly string[]).includes(shapes) ? shapes : easy[0]
 
   return (
-    <>
-      <h2>Match a recording</h2>
-      <p className="panel-hint">Which key is the recording in?</p>
-      <NotePicker label="Key" value={key} onChange={setKey} />
-      <Chips label="Major or minor" options={MODES} value={mode} onChange={setMode} />
-      <div className="capo-table">
-        <table>
-          <thead>
-            <tr>
-              <th>To sound like</th>
-              {sounding.map((chord) => (
-                <th key={chord}>{chord}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {options.map((o) => (
-              <tr key={o.shapes}>
-                <th>
-                  {o.capo === 0 ? 'No capo' : `Capo ${o.capo}`}
-                  <small>
-                    {o.shapes}
-                    {suffix} shapes
-                  </small>
-                </th>
-                {keyChords(o.shapes, minor).map((chord) => (
-                  <td key={chord}>{chord}</td>
+    <div className="tool-columns">
+      <section className="tool-stage">
+        <h2>Match a recording</h2>
+        <p className="panel-hint">Which key is the recording in?</p>
+        <NotePicker label="Key" value={key} onChange={setKey} />
+        <Chips label="Major or minor" options={MODES} value={mode} onChange={setMode} />
+        <div className="capo-table">
+          <table>
+            <thead>
+              <tr>
+                <th>To sound like</th>
+                {sounding.map((chord) => (
+                  <th key={chord}>{chord}</th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <h2>What am I playing?</h2>
-      <p className="panel-hint">The shapes you hold, and where the capo is.</p>
-      <Chips
-        label="Shapes"
-        options={easy.map((k) => ({ value: k as string, label: k + suffix }))}
-        value={shapesKey}
-        onChange={setShapes}
-      />
-      <div className="tool-narrow">
-        <Stepper label="Capo on fret" value={capo} min={0} max={11} onChange={setCapo} />
-      </div>
-      <p className="tool-result" aria-live="polite">
-        Sounds in {noteName(NOTE_NAMES.indexOf(shapesKey as 'C') + capo)}
-        {suffix}
-      </p>
-    </>
+            </thead>
+            <tbody>
+              {options.map((o) => (
+                <tr key={o.shapes}>
+                  <th>
+                    {o.capo === 0 ? 'No capo' : `Capo ${o.capo}`}
+                    <small>
+                      {o.shapes}
+                      {suffix} shapes
+                    </small>
+                  </th>
+                  {keyChords(o.shapes, minor).map((chord) => (
+                    <td key={chord}>{chord}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="tool-controls">
+        <h2>What am I playing?</h2>
+        <p className="panel-hint">The shapes you hold, and where the capo is.</p>
+        <Chips
+          label="Shapes"
+          options={easy.map((k) => ({ value: k as string, label: k + suffix }))}
+          value={shapesKey}
+          onChange={setShapes}
+        />
+        <div className="tool-narrow">
+          <Stepper label="Capo on fret" value={capo} min={0} max={11} onChange={setCapo} />
+        </div>
+        <p className="tool-result" aria-live="polite">
+          <span key={`${shapesKey} ${capo} ${mode}`} className="swap-in">
+            Sounds in {noteName(NOTE_NAMES.indexOf(shapesKey as 'C') + capo)}
+            {suffix}
+          </span>
+        </p>
+      </section>
+    </div>
   )
 }

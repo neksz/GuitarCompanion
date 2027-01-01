@@ -63,6 +63,35 @@
   margin-top: 5px;
 }
 
+/* Side by side on phones, and a third one below, instead of off the edge */
+@media (max-width: 640px) {
+  .continue-strip {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .continue-card {
+    gap: 10px;
+    min-width: 0;
+    max-width: none;
+    padding: 12px;
+  }
+
+  .continue-card:last-of-type:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  /* Long names wrap */
+  .continue-card strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    white-space: normal;
+  }
+}
+
 @media (hover: hover) {
   .continue-card:hover {
     border-color: #4a4a5e;

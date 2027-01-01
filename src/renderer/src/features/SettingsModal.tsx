@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { Icons } from '../components/Icons'
 import { Modal } from '../components/Modal'
 import { Loader } from '../components/Loader'
+import { useAuth } from '../context/AuthContext'
 import { api } from '../services/api'
 import { getIdleMinutes, setIdleMinutes } from '../services/practiceTimer'
 import { ISettings } from '../../../shared/types'
@@ -45,6 +46,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onBackup,
   onShortcuts
 }) => {
+  const { logout } = useAuth()
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
   const [savedSettings, setSavedSettings] = useState(DEFAULT_SETTINGS)
   const [idleMinutes, setIdleDraft] = useState(getIdleMinutes)
@@ -206,6 +208,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </button>
           <button type="button" className="btn btn-quiet btn-small" onClick={onShortcuts}>
             Keyboard shortcuts
+          </button>
+          <button
+            type="button"
+            className="btn btn-quiet btn-small phone-only"
+            onClick={() => void logout()}
+          >
+            <Icons.LogOut size={15} /> Sign out
           </button>
         </div>
       </div>

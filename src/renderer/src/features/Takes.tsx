@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react'
 import { Circle, Loader2, Play, Square, Trash2 } from 'lucide-react'
 import type { ITakeRecord } from '../../../shared/practice'
 import { BlobAudio } from '../components/BlobAudio'
+import { LevelMeter } from '../components/LevelMeter'
 import { confirmDelete } from '../services/dialogs'
 import { useRecords } from '../services/practiceStore'
 import { setPracticeBusy } from '../services/practiceTimer'
@@ -83,6 +84,7 @@ export const Takes: React.FC<{ fid: string }> = ({ fid }) => {
   const session = useRef<Awaited<ReturnType<typeof startRecording>> | null>(null)
   const [state, setState] = useState<'idle' | 'starting' | 'recording' | 'saving'>('idle')
   const [seconds, setSeconds] = useState(0)
+  const [level, setLevel] = useState<(() => number) | null>(null)
   const [recording, setRecording] = useState<IRecording | null>(null)
   const [name, setName] = useState('')
   const [error, setError] = useState('')
@@ -114,6 +116,7 @@ export const Takes: React.FC<{ fid: string }> = ({ fid }) => {
       session.current = started
       setRecording(null)
       setSeconds(0)
+      setLevel(() => started.level)
       setState('recording')
       setPracticeBusy('recording', true)
     } catch (err) {
@@ -163,6 +166,7 @@ export const Takes: React.FC<{ fid: string }> = ({ fid }) => {
           </button>
         )
       )}
+      {state === 'recording' && level && <LevelMeter read={level} />}
       {recording && state !== 'recording' && (
         <form className="section-form" onSubmit={keep}>
           <BlobAudio blob={recording.blob} seconds={recording.seconds} />

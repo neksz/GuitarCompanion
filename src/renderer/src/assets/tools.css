@@ -3,6 +3,8 @@
    ========================================================================== */
 
 .tools-page {
+  container: tools / inline-size;
+  position: relative;
   flex: 1;
   min-height: 0;
   padding: 28px 32px 110px;
@@ -88,20 +90,126 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 16px;
-  max-width: 1040px;
+  max-width: 1400px;
 }
 
-.tool-body > * {
+.tool-controls,
+.tool-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  min-width: 0;
+}
+
+:is(.tool-body, .tool-controls, .tool-stage) > * {
   max-width: 100%;
 }
 
-.tool-body > .fretboard-scroll,
-.tool-body > .section-list,
-.tool-body > .takes,
-.tool-body > .audio-player,
-.tool-body > .quiz-head,
-.tool-body > .answer-grid,
-.tool-body > .capo-table {
+.tool-split,
+.tool-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  width: 100%;
+}
+
+.tool-controls > :is(.tool-narrow, .tuning-picker, .tool-field) {
+  width: min(360px, 100%);
+}
+
+.tuning-picker > .tool-field {
+  flex: 1;
+}
+
+.tool-bar {
+  align-items: flex-end;
+  gap: 16px 24px;
+}
+
+.tool-body > :is(.audio-player, .takes, .section-list) {
+  max-width: 860px;
+}
+
+:is(.tool-controls, .tool-stage) > :is(h2, .tool-result):first-child {
+  margin-top: 0;
+}
+
+/* ---------- Choices ---------- */
+
+.tools-page .chip,
+.tools-page .chip-row > .selection-thumb {
+  border-radius: 8px;
+}
+
+.chip-row > .selection-thumb {
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  background: rgba(187, 134, 252, 0.18);
+}
+
+/* A wide screen has room for the controls beside what they change */
+@container tools (min-width: 900px) {
+  .tool-split {
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 40px;
+  }
+
+  .tool-columns {
+    grid-template-columns: minmax(0, 1fr) 320px;
+    gap: 48px;
+  }
+
+  .tool-split > .tool-controls {
+    position: sticky;
+    top: 0;
+    align-self: start;
+  }
+
+  .tool-controls > .btn {
+    width: 100%;
+  }
+
+  .tool-controls > .ear-exercises {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tool-controls .chip-row.squares {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    width: 100%;
+  }
+
+  .tool-controls .chip.square {
+    width: auto;
+    min-height: 38px;
+  }
+
+  .tool-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+@media (pointer: coarse) {
+  .tools-page .chip {
+    min-height: 40px;
+  }
+
+  .tools-page :is(.stepper button, .btn-small) {
+    min-height: 40px;
+  }
+}
+
+:is(.tool-body, .tool-stage)
+  > :is(
+    .fretboard-scroll,
+    .section-list,
+    .takes,
+    .audio-player,
+    .quiz-head,
+    .answer-grid,
+    .capo-table
+  ) {
   width: 100%;
 }
 
@@ -219,6 +327,8 @@
 }
 
 .capo-table table {
+  width: 100%;
+  max-width: 820px;
   border-collapse: collapse;
   font-size: 14px;
 }
@@ -294,6 +404,282 @@
   border-color: #d84339;
 }
 
+.quiz-head h2 small {
+  color: #a0a0b2;
+  font-weight: 400;
+}
+
+/* Levels on the left, help always in the same corner */
+.ear-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(860px, 100%);
+}
+
+.ear-help-btn {
+  flex-shrink: 0;
+}
+
+.tools-header.inner {
+  display: none;
+}
+
+.ear-exercises {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+}
+
+.ear-exercises > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 52px;
+  padding: 6px 12px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #e6e6ee;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ear-exercises > button svg {
+  display: none;
+  flex-shrink: 0;
+  color: #85859a;
+}
+
+.ear-exercises > .selection-thumb {
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: rgba(187, 134, 252, 0.18);
+}
+
+:is(.ear-exercises > button, .ear-setup) small {
+  display: block;
+  margin-top: 2px;
+  color: #a0a0b2;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.ear-setup {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: min(420px, 100%);
+  min-height: 56px;
+  padding: 8px 14px;
+  border: 1px solid #2c2c3a;
+  border-radius: 10px;
+  background: #16161f;
+  color: #e6e6ee;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ear-setup svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+@media (hover: hover) {
+  .ear-exercises > button:hover {
+    background: #1b1b26;
+  }
+
+  .ear-setup:hover {
+    border-color: #4a4a5e;
+  }
+}
+
+.ear-settings .chip {
+  min-height: 40px;
+  font-size: 14px;
+}
+
+.ear-settings .chip-row > .selection-thumb {
+  border-radius: 8px;
+}
+
+.ear-settings .tool-field {
+  gap: 8px;
+}
+
+.ear-settings .panel-hint {
+  margin: 0;
+}
+
+.ear-help {
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.ear-help :is(p, dl, dd) {
+  margin: 0;
+}
+
+.ear-help dt {
+  color: #cfa9ff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ear-help dd {
+  color: #c8c8d4;
+}
+
+.ear-help dd + dt {
+  margin-top: 14px;
+}
+
+.ear-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ear-slots span {
+  display: grid;
+  place-items: center;
+  min-width: 52px;
+  height: 48px;
+  border: 1px dashed #4a4a5e;
+  border-radius: 10px;
+  color: #85859a;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.ear-slots .filled {
+  border-style: solid;
+  color: #fff;
+}
+
+.ear-slots .good {
+  border: 1px solid #2e9d4d;
+  background: #1c5a30;
+  color: #fff;
+}
+
+.ear-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  padding: 12px 16px;
+  border: 1px solid #4b3a66;
+  border-radius: 10px;
+  background: #1d1828;
+  font-size: 14px;
+}
+
+.ear-note p {
+  margin: 0;
+}
+
+.ear-table {
+  overflow-x: auto;
+}
+
+.ear-table table {
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ear-table th,
+.ear-table td {
+  padding: 7px 18px 7px 0;
+  border-bottom: 1px solid #262632;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ear-table thead th {
+  color: #a0a0b2;
+  font-weight: 400;
+}
+
+.ear-matrix :is(th, td) {
+  min-width: 34px;
+  padding: 7px 8px;
+  text-align: center;
+}
+
+.ear-matrix :is(th, td):first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+/* The more often, the stronger */
+.ear-matrix .right {
+  background: rgba(46, 157, 77, calc(0.15 + 0.5 * var(--part)));
+}
+
+.ear-matrix .missed {
+  background: rgba(216, 67, 57, calc(0.2 + 0.7 * var(--part)));
+}
+
+.pitch-listener {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(640px, 100%);
+}
+
+.pitch-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #a0a0b2;
+  font-size: 14px;
+}
+
+.pitch-status.on {
+  color: #03dac6;
+}
+
+.pitch-status span {
+  margin-left: auto;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.pitch-line {
+  display: block;
+  width: 100%;
+  border: 1px solid #2c2c3a;
+  border-radius: 10px;
+  background: #16161f;
+}
+
+.pitch-line rect {
+  fill: rgba(46, 157, 77, 0.3);
+}
+
+.pitch-line line {
+  stroke: #2e9d4d;
+}
+
+.pitch-line path {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .jam-chords {
   display: flex;
   flex-wrap: wrap;
@@ -328,6 +714,43 @@
 
 .jam-chord.on svg {
   color: #121212;
+}
+
+/* Fills once per bar, so it shows when the next chord comes */
+.jam-chord {
+  position: relative;
+  overflow: hidden;
+}
+
+.jam-chord.on::after {
+  position: absolute;
+  inset: auto 0 0;
+  height: 4px;
+  background: #121212;
+  content: '';
+  transform-origin: left;
+  animation: bar-fill var(--bar) linear infinite;
+}
+
+@keyframes bar-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+.level-meter {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: min(420px, 100%);
+  height: 56px;
+}
+
+.level-meter span {
+  flex: 1;
+  height: 100%;
+  border-radius: 2px;
+  background: #ff7961;
 }
 
 .audio-player,
@@ -382,6 +805,352 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* ---------- Phones ---------- */
+
+@container tools (max-width: 560px) {
+  .chip-row.squares {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    width: 100%;
+  }
+
+  .chip.square {
+    width: auto;
+  }
+
+  .tool-split,
+  .tool-columns {
+    gap: 20px;
+  }
+
+  .tool-controls,
+  .tool-stage {
+    gap: 12px;
+  }
+
+  /* Names on the left, values on the right, so that every setting is one line */
+  :is(.tool-controls, .tool-fields, .tuning-picker) > label.tool-field {
+    display: grid;
+    grid-template-columns: 112px minmax(0, 1fr);
+    align-items: center;
+    width: 100%;
+    font-size: 14px;
+  }
+
+  label.tool-field > :is(.field-input, .select-field) {
+    min-width: 0;
+  }
+
+  label.tool-field > .tool-wrong {
+    grid-column: 2;
+  }
+
+  .tool-controls > :is(.tool-narrow, .tuning-picker, .btn),
+  .tool-stage > .tool-narrow,
+  .tool-fields,
+  .tool-fields > .tuning-picker {
+    width: 100%;
+  }
+
+  .tool-fields,
+  .tuning-picker {
+    gap: 8px;
+  }
+
+  .tuning-picker > .tool-field {
+    flex: 1 1 100%;
+  }
+
+  /* Two or three choices share the line */
+  :is(.tool-controls, .tool-stage, .tool-actions) > .chip-row:not(.squares) {
+    display: grid;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+    width: 100%;
+  }
+
+  :is(.tool-controls, .tool-stage, .tool-actions) > .chip-row .chip {
+    padding-inline: 4px;
+  }
+
+  .tool-actions > .btn {
+    flex: 1 1 auto;
+  }
+
+  /* The list first, then a page for the chosen exercise */
+  .ear.opened > .tool-controls,
+  .ear:not(.opened) > .tool-stage,
+  .tools-header.inner + .tools-header {
+    display: none;
+  }
+
+  .tools-header.inner {
+    display: flex;
+  }
+
+  .ear-exercises {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .ear-exercises > .selection-thumb {
+    display: none;
+  }
+
+  .ear-exercises > button,
+  .ear-exercises > button:hover {
+    min-height: 60px;
+    padding: 8px 4px;
+    border-radius: 0;
+    border-bottom: 1px solid #262632 !important;
+    font-size: 16px;
+  }
+
+  .ear-exercises > button:last-child {
+    border-bottom: none !important;
+  }
+
+  .ear-exercises > button svg {
+    display: block;
+  }
+
+  .ear-top {
+    display: contents;
+  }
+
+  .ear-top > .chip-row {
+    width: 100%;
+  }
+
+  .practising > .tool-stage > .ear-top > .chip-row {
+    display: none;
+  }
+
+  /* In the title row, where there is room */
+  .ear-help-btn {
+    position: absolute;
+    top: 18px;
+    right: 16px;
+  }
+
+  .ear-setup,
+  .ear > .tool-stage > .tool-actions {
+    width: 100%;
+  }
+
+  .practising > .tool-stage > .tool-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .practising .tool-actions > .btn {
+    padding-inline: 8px;
+  }
+
+  .practising .tool-actions > .btn:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .chord-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    width: 100%;
+  }
+
+  .chord-diagram svg {
+    width: 100%;
+    height: auto;
+  }
+
+  .jam-chords {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    width: 100%;
+  }
+
+  .jam-chord {
+    justify-content: space-between;
+    min-width: 0;
+    padding: 0 8px;
+  }
+
+  .tool-stage > div.tool-field {
+    width: 100%;
+  }
+
+  .tool-field > .chip-row {
+    display: grid;
+    grid-auto-columns: minmax(min-content, 1fr);
+    grid-auto-flow: column;
+  }
+
+  .tool-field > .chip-row .chip {
+    padding-inline: 2px;
+  }
+
+  /* All seven chords at once */
+  .capo-table table {
+    font-size: 12.5px;
+  }
+
+  .capo-table :is(th, td) {
+    padding-right: 4px;
+  }
+
+  .capo-table th:first-child {
+    white-space: normal;
+  }
+
+  .ear-table,
+  .ear-table table {
+    width: 100%;
+  }
+
+  .ear-table:not(.ear-matrix) :is(th, td) {
+    padding-right: 8px;
+    white-space: normal;
+  }
+
+  .ear-matrix :is(th, td) {
+    min-width: 0;
+    padding-inline: 2px;
+    font-size: 12px;
+  }
+
+  .tool-grid {
+    gap: 8px;
+  }
+}
+
+@container tools (max-width: 310px) {
+  .ear-help-btn span {
+    display: none;
+  }
+
+  :is(.tool-controls, .tool-fields, .tuning-picker) > label.tool-field {
+    grid-template-columns: 76px minmax(0, 1fr);
+    font-size: 13px;
+  }
+}
+
+.fret-ring {
+  opacity: 0;
+}
+
+.tool-body .fret-mark.lit circle {
+  stroke: #fff;
+  stroke-width: 3;
+}
+
+/* ---------- Motion: only what changed moves ---------- */
+
+@keyframes answer-wrong {
+  25% {
+    translate: -5px;
+  }
+  60% {
+    translate: 4px;
+  }
+}
+
+@keyframes answer-right {
+  40% {
+    scale: 1.05;
+  }
+}
+
+@keyframes string-shiver {
+  15% {
+    translate: 2px;
+  }
+  35% {
+    translate: -1.6px;
+  }
+  55% {
+    translate: 1px;
+  }
+  75% {
+    translate: -0.5px;
+  }
+}
+
+@keyframes unfold {
+  from {
+    opacity: 0;
+    translate: 0 -6px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tool-body {
+    animation: fade-in var(--dur-base) var(--ease-out);
+  }
+
+  /* Notes that stay keep still, so a new key or scale shows what is different */
+  .tool-body .fret-mark :is(circle, text) {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pop-in var(--dur-slow) var(--ease-out);
+    transition: fill var(--dur-base);
+  }
+
+  .tool-body .fret-mark {
+    transition: opacity var(--dur-base);
+  }
+
+  .chord-diagram,
+  .jam-chord {
+    animation: pop-in var(--dur-base) var(--ease-out);
+  }
+
+  .answer.good,
+  .ear-slots :is(.filled, .good) {
+    animation: answer-right var(--dur-slow) var(--ease-out);
+  }
+
+  .answer.bad {
+    animation: answer-wrong var(--dur-slow) ease-in-out;
+  }
+
+  /* The string that was tapped rings out */
+  .fret-ring {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 1.5;
+    pointer-events: none;
+    transform-box: view-box;
+    animation:
+      string-ring 900ms linear both,
+      fade-out 900ms var(--ease-in) both;
+  }
+
+  .strummed .string {
+    animation: string-shiver 420ms linear;
+  }
+
+  .tool-body .fret-mark circle {
+    transition:
+      fill var(--dur-base),
+      stroke var(--dur-fast),
+      stroke-width var(--dur-fast);
+  }
+
+  .swap-in,
+  .capo-table :is(td, th) {
+    animation: fade-in var(--dur-slow) var(--ease-out);
+  }
+
+  .quiz-head,
+  .tool-body .section-item,
+  .ear-note,
+  .tool-body .section-form {
+    animation: unfold var(--dur-base) var(--ease-out);
+  }
 }
 
 /* ---------- Metronome practice options ---------- */

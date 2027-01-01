@@ -54,7 +54,7 @@ export const TOOLS: ITool[] = [
   {
     id: 'ear',
     label: 'Ear training',
-    text: 'Recognize intervals, chords and scales',
+    text: 'Hear notes, melodies and chords in a key, and sing them',
     icon: Ear
   },
   {

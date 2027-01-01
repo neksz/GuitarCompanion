@@ -48,7 +48,8 @@ It uses your own MEGA cloud storage for synchronization and backups. All tabs an
 
 - Chord finder, scales and arpeggios, capo helper, and chord loops to improvise over.
 - Metronome with accents, subdivisions, gradual speed-up and silent bars.
-- Ear training, a fretboard quiz, a recorder, and your own audio files at a slower speed.
+- Ear training in a key: scale degrees, melodies, progressions and singing, answered with buttons, on the neck or with your own guitar. It remembers what you mix up and asks it more often.
+- A fretboard quiz, a recorder, and your own audio files at a slower speed.
 
 ### 🗓️ Practice Plan
 

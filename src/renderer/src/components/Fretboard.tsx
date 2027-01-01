@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { noteName } from '../../../shared/music'
 
 export interface FretMark {
@@ -7,6 +7,8 @@ export interface FretMark {
   fret: number
   label?: string
   tone?: 'root' | 'note' | 'dim' | 'good' | 'bad'
+  /** Sounding right now. */
+  lit?: boolean
 }
 
 interface FretboardProps {
@@ -43,6 +45,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
   const y = (string: number): number => (tuning.length - 1 - string) * rowH + rowH / 2
   const x = (fret: number): number =>
     fret === 0 ? OPEN_W - 16 : OPEN_W + (fret - 1) * FRET_W + FRET_W / 2
+  const [plucked, setPlucked] = useState<{ string: number; fret: number; count: number }>()
+  const tap = (string: number, fret: number): void => {
+    setPlucked((p) => ({ string, fret, count: (p?.count ?? 0) + 1 }))
+    onTap?.(string, fret)
+  }
   const scroller = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = scroller.current
@@ -96,10 +103,22 @@ export const Fretboard: React.FC<FretboardProps> = ({
             </text>
           </React.Fragment>
         ))}
+        {plucked && plucked.string < tuning.length && (
+          <path
+            key={plucked.count}
+            className="fret-ring"
+            // From the finger to the bridge, like a real string
+            d={`M${plucked.fret === 0 ? OPEN_W : OPEN_W + plucked.fret * FRET_W} ${y(plucked.string)} Q${(OPEN_W + plucked.fret * FRET_W + width) / 2} ${y(plucked.string) + 12} ${width} ${y(plucked.string)}`}
+            style={{ transformOrigin: `0 ${y(plucked.string)}px` }}
+          />
+        )}
         {marks
           .filter((m) => m.fret <= frets && m.string >= 0 && m.string < tuning.length)
           .map((m) => (
-            <g key={`${m.string}-${m.fret}`} className={`fret-mark ${m.tone ?? 'note'}`}>
+            <g
+              key={`${m.string}-${m.fret}`}
+              className={`fret-mark ${m.tone ?? 'note'} ${m.lit ? 'lit' : ''}`}
+            >
               <circle cx={x(m.fret)} cy={y(m.string)} r={radius} />
               {m.label && (
                 <text
@@ -126,11 +145,11 @@ export const Fretboard: React.FC<FretboardProps> = ({
                 role="button"
                 tabIndex={fret === 0 ? 0 : -1}
                 aria-label={`String ${tuning.length - string} (${noteName(open)}), fret ${fret}`}
-                onClick={() => onTap(string, fret)}
+                onClick={() => tap(string, fret)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     e.preventDefault()
-                    onTap(string, fret)
+                    tap(string, fret)
                   }
                   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
                     e.preventDefault()

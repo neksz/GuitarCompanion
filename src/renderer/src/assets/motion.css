@@ -1025,6 +1025,14 @@ progress:indeterminate::-moz-progress-bar {
   cursor: pointer;
 }
 
+.phone-only {
+  display: none;
+}
+
+.settings-btn {
+  margin-left: auto;
+}
+
 .menu-btn svg {
   display: block;
   margin: auto;
@@ -1243,6 +1251,16 @@ tbody:has(.tab-row-opening) .tab-row:not(.tab-row-opening) {
 
   .upload-btn {
     padding: 8px 14px;
+  }
+
+  /* The bottom bar leads everywhere, so there is no sidebar to open */
+  .menu-btn.mobile-only,
+  .sidebar-overlay {
+    display: none !important;
+  }
+
+  .phone-only {
+    display: inline-flex;
   }
 
   /* Sits below the thumb on a phone held upright */
@@ -1503,6 +1521,92 @@ tbody:has(.tab-row-opening) .tab-row:not(.tab-row-opening) {
   .gp-btn-player-icon {
     width: 44px;
     height: 44px;
+  }
+}
+
+.gp-speed-btn {
+  display: none;
+}
+
+/* Upright phones: times at the ends of the progress line, play in the middle of five equal places */
+@media (max-width: 640px) {
+  .gp-player-inner {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 4px 8px;
+    place-items: center;
+    padding-top: 8px;
+  }
+
+  .gp-player-left,
+  .gp-player-right,
+  .gp-volume-wrap {
+    display: contents;
+  }
+
+  .gp-time-display {
+    grid-area: 1 / 1 / 2 / -1;
+    justify-content: space-between;
+    justify-self: stretch;
+    min-height: 20px;
+    padding: 0;
+    border: none;
+    background: none;
+    font-size: 12px;
+  }
+
+  .gp-time-divider {
+    display: none;
+  }
+
+  .gp-loop-badge {
+    z-index: 1;
+    grid-area: 1 / 2 / 2 / 5;
+  }
+
+  .gp-speed-btn {
+    display: flex;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .gp-player-inner > .gp-speed-btn {
+    grid-area: 2 / 1;
+  }
+
+  .gp-player-left > .gp-btn-player-icon {
+    grid-area: 2 / 2;
+  }
+
+  .gp-player-left > .gp-btn-play-primary {
+    grid-area: 2 / 3;
+    width: 52px;
+    height: 52px;
+  }
+
+  .gp-player-right > .gp-btn-player-icon {
+    grid-area: 2 / 4;
+  }
+
+  .gp-volume-wrap > .gp-btn-player-icon {
+    grid-area: 2 / 5;
+  }
+
+  /* One look for every button around the song */
+  .pdf-header-right > button,
+  .pdf-header-right > button.pdf-tool-btn,
+  .gp-btn-player-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+  }
+
+  .pdf-header-right > button:not(.active, :hover),
+  .gp-btn-player-icon:not(.active, :hover) {
+    border: 1px solid #2e2e3e;
+    background: #1c1c26;
+    color: #c5c5d2;
   }
 }
 

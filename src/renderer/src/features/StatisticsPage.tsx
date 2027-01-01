@@ -42,10 +42,12 @@ import { LIBRARY_CHANGED } from '../services/connection'
 import { openTab, useViewerStore } from '../services/viewerStore'
 import { FillingLine } from '../components/Loader'
 import { SelectionThumb } from '../components/SelectionThumb'
+import { SettingsButton } from '../components/SettingsButton'
 import styles from './StatisticsPage.module.css'
 
 interface StatisticsPageProps {
   onOpenSidebar?: () => void
+  onSettings: () => void
 }
 
 const formatSeconds = (sec: number): string => {
@@ -95,7 +97,7 @@ const CustomChartTooltip: React.FC<CustomTooltipProps> = ({
   return null
 }
 
-export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar }) => {
+export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar, onSettings }) => {
   const [sessions, setSessions] = useState<IPlaySession[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -210,6 +212,7 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
               Track your guitar practice time, session consistency, and song mastery
             </p>
           </div>
+          <SettingsButton onClick={onSettings} />
         </div>
 
         <div className={styles.controls}>

@@ -137,3 +137,10 @@
     align-items: center;
   }
 }
+
+/* Phones have the bar at the bottom instead */
+@media (max-width: 640px) {
+  .sidebar {
+    display: none;
+  }
+}
