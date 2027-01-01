@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Circle, Loader2, Play, Square, Trash2 } from 'lucide-react'
 import type { ITakeRecord } from '../../../shared/practice'
+import { BlobAudio } from '../components/BlobAudio'
+import { confirmDelete } from '../services/dialogs'
 import { useRecords } from '../services/practiceStore'
 import { setPracticeBusy } from '../services/practiceTimer'
 import {
@@ -17,22 +19,6 @@ import { formatClock } from '../utils/format'
 export const FREE_TAKES = 'practice:recorder'
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err))
-
-/** A recording with its own player. The address is released when it leaves the screen. */
-const BlobAudio: React.FC<{ blob: Blob; autoPlay?: boolean }> = ({ blob, autoPlay }) => {
-  const ref = useRef<HTMLAudioElement>(null)
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const url = URL.createObjectURL(blob)
-    el.src = url
-    return () => {
-      el.removeAttribute('src')
-      URL.revokeObjectURL(url)
-    }
-  }, [blob])
-  return <audio ref={ref} controls autoPlay={autoPlay} className="take-audio" />
-}
 
 const TakeItem: React.FC<{ take: ITakeRecord }> = ({ take }) => {
   const [blob, setBlob] = useState<Blob | null>(null)
@@ -71,8 +57,13 @@ const TakeItem: React.FC<{ take: ITakeRecord }> = ({ take }) => {
           className="icon-btn ghost"
           aria-label={`Delete ${take.name}`}
           disabled={busy}
-          onClick={() => {
-            if (window.confirm(`Delete "${take.name}"? This can't be undone.`)) {
+          onClick={async () => {
+            if (
+              await confirmDelete(
+                'Delete recording',
+                `Delete "${take.name}"? This can't be undone.`
+              )
+            ) {
               void run(() => deleteTake(take))
             }
           }}
@@ -80,7 +71,7 @@ const TakeItem: React.FC<{ take: ITakeRecord }> = ({ take }) => {
           <Trash2 size={15} />
         </button>
       </div>
-      {blob && <BlobAudio blob={blob} autoPlay />}
+      {blob && <BlobAudio blob={blob} seconds={take.seconds} autoPlay />}
       {error && <p className="tool-wrong">{error}</p>}
     </li>
   )
@@ -174,7 +165,7 @@ export const Takes: React.FC<{ fid: string }> = ({ fid }) => {
       )}
       {recording && state !== 'recording' && (
         <form className="section-form" onSubmit={keep}>
-          <BlobAudio blob={recording.blob} />
+          <BlobAudio blob={recording.blob} seconds={recording.seconds} />
           <input
             className="field-input"
             value={name}

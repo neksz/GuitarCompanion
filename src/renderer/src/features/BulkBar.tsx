@@ -7,6 +7,11 @@ import { api } from '../services/api'
 import { notifyLibraryChanged } from '../services/connection'
 import { newId, saveRecord, useRecords } from '../services/practiceStore'
 import { keepOffline } from '../services/offlineTabs'
+import { SelectField } from '../components/SelectField'
+import { toOptions } from '../components/selectOptions'
+
+const STATUS_OPTIONS = toOptions(['To Learn', 'Learning', 'Learned', 'None'])
+const TUNING_OPTIONS = toOptions(TUNINGS.map((t) => t.name))
 
 interface BulkBarProps {
   tabs: IGuitarTab[]
@@ -25,7 +30,6 @@ export const BulkBar: React.FC<BulkBarProps> = ({
   onDone
 }) => {
   const setlists = useRecords('setlist')
-  const [newTag, setNewTag] = useState('')
   const [progress, setProgress] = useState<string | null>(null)
   const [message, setMessage] = useState('')
 
@@ -98,105 +102,51 @@ export const BulkBar: React.FC<BulkBarProps> = ({
         <Loader label={`Saving ${progress}`} />
       ) : (
         <div className="bulk-actions">
-          <select
-            className="field-input"
+          <SelectField
             aria-label="Set status"
+            placeholder="Status…"
             value=""
             disabled={nothing}
-            onChange={(e) => {
-              const status = e.target.value
-              void change(() => ({ status }))
-            }}
-          >
-            <option value="" disabled>
-              Status…
-            </option>
-            {['To Learn', 'Learning', 'Learned', 'None'].map((s) => (
-              <option key={s}>{s}</option>
-            ))}
-          </select>
-          <select
-            className="field-input"
+            options={STATUS_OPTIONS}
+            onChange={(status) => change(() => ({ status }))}
+          />
+          <SelectField
             aria-label="Set tuning"
+            placeholder="Tuning…"
             value=""
             disabled={nothing}
-            onChange={(e) => {
-              const tuning = e.target.value
-              void change(() => ({ tuning }))
-            }}
-          >
-            <option value="" disabled>
-              Tuning…
-            </option>
-            {TUNINGS.map((t) => (
-              <option key={t.name}>{t.name}</option>
-            ))}
-          </select>
-          <form
-            onSubmit={(e) => {
-              e.preventDefault()
-              const tag = newTag.trim()
-              if (!tag) return
-              setNewTag('')
-              void change((tab) => ({ tags: [...new Set([...tagsOf(tab), tag])] }))
-            }}
-          >
-            <input
-              className="field-input"
-              list="bulk-tags"
-              placeholder="Add a tag"
-              aria-label="Tag to add"
-              value={newTag}
-              onChange={(e) => setNewTag(e.target.value)}
-            />
-            <datalist id="bulk-tags">
-              {tags.map((t) => (
-                <option key={t} value={t} />
-              ))}
-            </datalist>
-            <button
-              type="submit"
-              className="btn btn-quiet btn-small"
-              disabled={nothing || !newTag.trim()}
-            >
-              Add
-            </button>
-          </form>
+            options={TUNING_OPTIONS}
+            onChange={(tuning) => change(() => ({ tuning }))}
+          />
+          <SelectField
+            aria-label="Add a tag"
+            placeholder="Add tag…"
+            creatable
+            value=""
+            disabled={nothing}
+            options={toOptions(tags)}
+            onChange={(tag) => change((tab) => ({ tags: [...new Set([...tagsOf(tab), tag])] }))}
+          />
           {usedTags.length > 0 && (
-            <select
-              className="field-input"
+            <SelectField
               aria-label="Remove a tag"
+              placeholder="Remove tag…"
               value=""
-              onChange={(e) => {
-                const tag = e.target.value
-                void change((tab) => ({ tags: tagsOf(tab).filter((t) => t !== tag) }))
-              }}
-            >
-              <option value="" disabled>
-                Remove a tag…
-              </option>
-              {usedTags.map((t) => (
-                <option key={t}>{t}</option>
-              ))}
-            </select>
+              options={toOptions(usedTags)}
+              onChange={(tag) => change((tab) => ({ tags: tagsOf(tab).filter((t) => t !== tag) }))}
+            />
           )}
-          <select
-            className="field-input"
+          <SelectField
             aria-label="Add to a setlist"
+            placeholder="Setlist…"
             value=""
             disabled={nothing}
-            onChange={(e) => addToSetlist(e.target.value)}
-          >
-            <option value="" disabled>
-              Add to setlist…
-            </option>
-            {setlists.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
-              </option>
-            ))}
-            <option value="new">New setlist</option>
-          </select>
+            options={[
+              ...setlists.map((s) => ({ value: s.id, label: s.name })),
+              { value: 'new', label: 'New setlist' }
+            ]}
+            onChange={addToSetlist}
+          />
           <button
             type="button"
             className="btn btn-quiet btn-small"

@@ -7,6 +7,10 @@ import { Stepper } from '../../components/Stepper'
 import { newId, saveRecord, useRecords } from '../../services/practiceStore'
 import { toolLabel, TOOLS } from '../tools/toolList'
 import { moveItem, titleOf } from './planHelpers'
+import { SelectField } from '../../components/SelectField'
+
+const OTHER = 'other'
+const WHOLE = 'whole'
 
 const DAYS = [
   [1, 'Mon'],
@@ -38,12 +42,27 @@ const BlockEditor: React.FC<{
   return (
     <li className="block-editor">
       <div className="block-row">
-        <select
-          className="field-input"
+        <SelectField
           aria-label="What to practice"
-          value={block.fid ? `tab:${block.fid}` : block.tool ? `tool:${block.tool}` : ''}
-          onChange={(e) => {
-            const [kind, ...rest] = e.target.value.split(':')
+          value={block.fid ? `tab:${block.fid}` : block.tool ? `tool:${block.tool}` : OTHER}
+          options={[
+            { value: OTHER, label: 'Something else' },
+            {
+              label: 'Tools',
+              options: TOOLS.map((t) => ({ value: `tool:${t.id}`, label: t.label }))
+            },
+            {
+              label: 'Songs',
+              options: [
+                ...(block.fid && !tab
+                  ? [{ value: `tab:${block.fid}`, label: `${block.title} (deleted)` }]
+                  : []),
+                ...tabs.map((t) => ({ value: `tab:${t.id}`, label: titleOf(t) }))
+              ]
+            }
+          ]}
+          onChange={(value) => {
+            const [kind, ...rest] = value.split(':')
             const id = rest.join(':')
             const base = { id: block.id, minutes: block.minutes }
             if (kind === 'tab') {
@@ -52,26 +71,7 @@ const BlockEditor: React.FC<{
             } else if (kind === 'tool') onChange({ ...base, tool: id, title: toolLabel(id) })
             else onChange({ ...base, title: 'Free practice' })
           }}
-        >
-          <option value="">Something else</option>
-          <optgroup label="Tools">
-            {TOOLS.map((t) => (
-              <option key={t.id} value={`tool:${t.id}`}>
-                {t.label}
-              </option>
-            ))}
-          </optgroup>
-          <optgroup label="Songs">
-            {block.fid && !tab && (
-              <option value={`tab:${block.fid}`}>{block.title} (deleted)</option>
-            )}
-            {tabs.map((t) => (
-              <option key={t.id} value={`tab:${t.id}`}>
-                {titleOf(t)}
-              </option>
-            ))}
-          </optgroup>
-        </select>
+        />
         <button
           type="button"
           className="icon-btn ghost"
@@ -106,12 +106,16 @@ const BlockEditor: React.FC<{
         />
       )}
       {sections.length > 0 && (
-        <select
-          className="field-input"
+        <SelectField
           aria-label="Section"
-          value={block.sectionId ?? ''}
-          onChange={(e) => {
-            const section = sections.find((s) => s.id === e.target.value)
+          className="wide"
+          value={block.sectionId ?? WHOLE}
+          options={[
+            { value: WHOLE, label: 'Whole song' },
+            ...sections.map((s) => ({ value: s.id, label: s.name }))
+          ]}
+          onChange={(id) => {
+            const section = sections.find((s) => s.id === id)
             const song = tab ? titleOf(tab) : block.title
             onChange({
               ...block,
@@ -119,14 +123,7 @@ const BlockEditor: React.FC<{
               title: section ? `${section.name}, ${song}` : song
             })
           }}
-        >
-          <option value="">Whole song</option>
-          {sections.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+        />
       )}
       <Stepper
         label="Minutes"

@@ -4,8 +4,22 @@ import { getFileType } from '../../../shared/fileType'
 import { Icons } from '../components/Icons'
 import { TagInfo, getTagColor, PREDEFINED_TAG_COLORS } from '../utils/tagUtils'
 import { Modal } from '../components/Modal'
+import { SelectField } from '../components/SelectField'
+import { toOptions } from '../components/selectOptions'
 import { DarkCreatableSelect } from '../components/DarkSelect'
 import { getDarkSelectStyles } from '../components/darkSelectStyles'
+
+const STATUS_OPTIONS = toOptions(['None', 'To Learn', 'Learning', 'Learned'])
+const TUNING_OPTIONS = [
+  { value: 'Standard', label: 'Standard (E A D G B E)' },
+  { value: 'Drop D', label: 'Drop D (D A D G B E)' },
+  { value: 'Eb Standard', label: 'Eb Standard (Eb Ab Db Gb Bb Eb)' },
+  { value: 'D Standard', label: 'D Standard (D G C F A D)' },
+  { value: 'Drop C', label: 'Drop C (C G C F A D)' },
+  { value: 'Open D', label: 'Open D (D A D F# A D)' },
+  { value: 'Open G', label: 'Open G (D G D G B D)' },
+  ...toOptions(['DADGAD', 'FADGBE'])
+]
 
 interface UploadModalProps {
   fileName: string
@@ -394,47 +408,19 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   </label>
                   {isGpFile && <span className="auto-badge">⚡ From the file</span>}
                 </div>
-                <select
+                <SelectField
                   id="tab-tuning"
+                  creatable
+                  keepTyped
+                  placeholder="Choose, or type your own"
                   value={tuning}
-                  onChange={(e) => setTuning(e.target.value)}
+                  options={TUNING_OPTIONS}
                   disabled={isGpFile}
-                  className="field-input"
-                >
-                  <option value="">Select Tuning...</option>
-                  <option value="Standard">Standard (E A D G B E)</option>
-                  <option value="Drop D">Drop D (D A D G B E)</option>
-                  <option value="Eb Standard">Eb Standard (Eb Ab Db Gb Bb Eb)</option>
-                  <option value="D Standard">D Standard (D G C F A D)</option>
-                  <option value="Drop C">Drop C (C G C F A D)</option>
-                  <option value="Open D">Open D (D A D F# A D)</option>
-                  <option value="Open G">Open G (D G D G B D)</option>
-                  <option value="DADGAD">DADGAD</option>
-                  <option value="FADGBE">FADGBE</option>
-                  {tuning &&
-                    ![
-                      '',
-                      'Standard',
-                      'Drop D',
-                      'Eb Standard',
-                      'D Standard',
-                      'Drop C',
-                      'Open D',
-                      'Open G',
-                      'DADGAD',
-                      'FADGBE',
-                      'Custom'
-                    ].includes(tuning) && <option value={tuning}>{tuning}</option>}
-                  <option value="Custom">Custom</option>
-                </select>
-                {!isGpFile && tuning === 'Custom' && (
-                  <input
-                    type="text"
-                    placeholder="Enter custom tuning"
-                    onChange={(e) => setTuning(e.target.value)}
-                    className="field-input"
-                  />
-                )}
+                  onChange={(next) => {
+                    setTuning(next)
+                    setHasEdits(true)
+                  }}
+                />
               </div>
 
               <div className="field third">
@@ -482,19 +468,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 <label className="field-label" htmlFor="tab-status">
                   Status
                 </label>
-                <select
+                <SelectField
                   id="tab-status"
                   value={status}
-                  onChange={(e) =>
-                    setStatus(e.target.value as 'To Learn' | 'Learning' | 'Learned' | 'None')
-                  }
-                  className="field-input"
-                >
-                  <option value="None">None</option>
-                  <option value="To Learn">To Learn</option>
-                  <option value="Learning">Learning</option>
-                  <option value="Learned">Learned</option>
-                </select>
+                  options={STATUS_OPTIONS}
+                  onChange={(next) => {
+                    setStatus(next as typeof status)
+                    setHasEdits(true)
+                  }}
+                />
               </div>
 
               {/* Tags Section */}

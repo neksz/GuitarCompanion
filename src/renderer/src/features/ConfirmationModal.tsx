@@ -6,7 +6,8 @@ interface ConfirmationModalProps {
   title: string
   message: string
   confirmLabel?: string
-  cancelLabel?: string
+  /** Null for a message that needs no answer. */
+  cancelLabel?: string | null
   isDestructive?: boolean
   onConfirm: () => void
   onCancel: () => void
@@ -33,9 +34,11 @@ export const ConfirmationModal: React.FC<ConfirmationModalProps> = ({
         <p className="modal-message">{message}</p>
       </div>
       <div className="modal-actions">
-        <button type="button" className="btn btn-quiet" onClick={onCancel}>
-          {cancelLabel}
-        </button>
+        {cancelLabel !== null && (
+          <button type="button" className="btn btn-quiet" onClick={onCancel}>
+            {cancelLabel}
+          </button>
+        )}
         <button
           type="button"
           className={`btn ${isDestructive ? 'btn-danger' : 'btn-primary'}`}

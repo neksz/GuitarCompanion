@@ -31,6 +31,9 @@ import { SelectionThumb } from '../components/SelectionThumb'
 import { Loader } from '../components/Loader'
 import { useIsClosing, usePresence } from '../utils/usePresence'
 import { useSheetDrag } from '../utils/useSheetDrag'
+import { SelectField } from '../components/SelectField'
+import { Slider } from '../components/Slider'
+import { showError } from '../services/dialogs'
 import { isTyping, pedalStep, scrollByScreen } from '../utils/pedals'
 import { PracticeTimerBadge } from '../components/PracticeTimerBadge'
 import { QueueNav } from '../components/QueueNav'
@@ -817,9 +820,7 @@ export const GpViewer: React.FC<TabViewerProps> = ({
     } catch (err) {
       console.error('[GpViewer] Direct PDF export failed:', err)
       setShowExportModal(false)
-      alert(
-        'Could not export this tab to PDF. Check your connection, reload the app and try again.'
-      )
+      showError('This tab could not be exported to PDF')
     } finally {
       try {
         offscreenApi?.destroy()
@@ -2102,6 +2103,11 @@ export const GpViewer: React.FC<TabViewerProps> = ({
   const bpmNow = Math.round(songBpm * playbackSpeed)
   const progressRatio = totalTimeMs > 0 ? (currentTimeMs / totalTimeMs) * 100 : 0
 
+  const trackOptions = tracks.map((t) => ({
+    value: String(t.index),
+    label: t.instrument ? `${t.name} (${t.instrument})` : t.name
+  }))
+
   return (
     <div
       ref={(element) => {
@@ -2146,18 +2152,15 @@ export const GpViewer: React.FC<TabViewerProps> = ({
           <div className="gp-header-center desktop-only">
             <div className="gp-track-selector-pill">
               <Layers size={15} className="gp-pill-icon" />
-              <select
+              <SelectField
                 className="gp-track-dropdown"
-                value={selectedTrackIndex}
-                onChange={(e) => handleSelectTrack(Number(e.target.value))}
-                title="Select Instrument Track"
-              >
-                {tracks.map((t) => (
-                  <option key={t.index} value={t.index}>
-                    {t.name} {t.instrument ? `(${t.instrument})` : ''}
-                  </option>
-                ))}
-              </select>
+                variant="plain"
+                aria-label="Instrument"
+                value={String(selectedTrackIndex)}
+                options={trackOptions}
+                onChange={(index) => handleSelectTrack(Number(index))}
+                blurOnSelect
+              />
             </div>
           </div>
         )}
@@ -2357,20 +2360,16 @@ export const GpViewer: React.FC<TabViewerProps> = ({
             {tracks.length > 0 && (
               <div className="pdf-mobile-tools-section">
                 <div className="pdf-mobile-section-label">Instrument Track</div>
-                <select
-                  className="gp-mobile-track-select"
-                  value={selectedTrackIndex}
-                  onChange={(e) => {
-                    handleSelectTrack(Number(e.target.value))
+                <SelectField
+                  aria-label="Instrument"
+                  value={String(selectedTrackIndex)}
+                  options={trackOptions}
+                  onChange={(index) => {
+                    handleSelectTrack(Number(index))
                     setIsMobileToolsOpen(false)
                   }}
-                >
-                  {tracks.map((t) => (
-                    <option key={t.index} value={t.index}>
-                      {t.name} {t.instrument ? `(${t.instrument})` : ''}
-                    </option>
-                  ))}
-                </select>
+                  blurOnSelect
+                />
               </div>
             )}
 
@@ -2392,13 +2391,12 @@ export const GpViewer: React.FC<TabViewerProps> = ({
                   </button>
                 ))}
               </div>
-              <input
-                type="range"
-                min="0.5"
-                max="1.5"
-                step="0.05"
+              <Slider
+                min={0.5}
+                max={1.5}
+                step={0.05}
                 value={playbackSpeed}
-                onChange={(e) => handleSpeedChange(parseFloat(e.target.value))}
+                onChange={handleSpeedChange}
                 className="gp-speed-slider"
                 aria-label="Playback speed"
               />
@@ -2689,13 +2687,12 @@ export const GpViewer: React.FC<TabViewerProps> = ({
                 <span className="gp-speed-label">
                   {Math.round(playbackSpeed * 100)}%{bpmNow > 0 && <small>{bpmNow} BPM</small>}
                 </span>
-                <input
-                  type="range"
-                  min="0.5"
-                  max="1.5"
-                  step="0.05"
+                <Slider
+                  min={0.5}
+                  max={1.5}
+                  step={0.05}
                   value={playbackSpeed}
-                  onChange={(e) => handleSpeedChange(parseFloat(e.target.value))}
+                  onChange={handleSpeedChange}
                   className="gp-speed-slider"
                   title="Playback Tempo Speed"
                 />
@@ -2734,13 +2731,12 @@ export const GpViewer: React.FC<TabViewerProps> = ({
                 >
                   {isMuted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
                 </button>
-                <input
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.05"
+                <Slider
+                  min={0}
+                  max={1}
+                  step={0.05}
                   value={isMuted ? 0 : volume}
-                  onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
+                  onChange={handleVolumeChange}
                   className="gp-volume-slider"
                   title="Volume"
                 />

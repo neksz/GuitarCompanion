@@ -608,8 +608,202 @@ input:is([type='checkbox'], [type='radio']):disabled {
   cursor: default;
 }
 
-input[type='date'] {
-  color-scheme: dark;
+/* ---------- Dropdowns, sliders, progress and dates ---------- */
+
+.select-field {
+  min-width: 0;
+  color: #fff;
+  font-size: 14px;
+}
+
+.slider {
+  appearance: none;
+  height: 20px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--accent), var(--accent)) 0 / var(--filled) 100% no-repeat #3a3a48;
+}
+
+.slider::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: #3a3a48;
+}
+
+.slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.slider:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@media (pointer: coarse) {
+  .slider::-webkit-slider-thumb {
+    width: 20px;
+    height: 20px;
+    margin-top: -8px;
+  }
+
+  .slider::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+  }
+}
+
+progress {
+  appearance: none;
+  height: 6px;
+  overflow: hidden;
+  border: none;
+  border-radius: 3px;
+  background: #3a3a48;
+}
+
+progress::-webkit-progress-bar {
+  background: #3a3a48;
+}
+
+progress::-webkit-progress-value {
+  border-radius: 3px;
+  background: #03dac6;
+  transition: width var(--dur-base) ease;
+}
+
+progress::-moz-progress-bar {
+  border-radius: 3px;
+  background: #03dac6;
+}
+
+/* Nothing to measure yet */
+progress:indeterminate {
+  animation: progress-wait 1s ease-in-out infinite alternate;
+}
+
+progress:indeterminate::-moz-progress-bar {
+  background: transparent;
+}
+
+@keyframes progress-wait {
+  to {
+    opacity: 0.4;
+  }
+}
+
+.date-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  text-align: left;
+  cursor: pointer;
+}
+
+.date-button svg {
+  color: #8e8ea0;
+}
+
+.date-picker {
+  padding: 10px;
+  border: 1px solid #3b3b48;
+  border-radius: 10px;
+  background: #22222c;
+}
+
+.date-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  color: #fff;
+  font-size: 14px;
+}
+
+.date-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+}
+
+.date-grid small {
+  padding: 4px 0;
+  color: #8e8ea0;
+  font-size: 11px;
+}
+
+.date-grid button {
+  min-height: 36px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #ddd;
+  font: inherit;
+  cursor: pointer;
+}
+
+.date-grid button.other {
+  color: #77778a;
+}
+
+.date-grid button:disabled {
+  color: #4a4a58;
+  cursor: default;
+}
+
+.date-grid button.on {
+  background: var(--accent);
+  color: #17131f;
+  font-weight: 600;
+}
+
+.blob-audio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-bottom: 10px;
+  color: #a0a0b2;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.blob-audio .slider {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (hover: hover) {
+  .date-grid button:hover:not(:disabled, .on) {
+    background: rgba(255, 255, 255, 0.08);
+  }
 }
 
 /* Fields below each other on phones, side by side where there is room */

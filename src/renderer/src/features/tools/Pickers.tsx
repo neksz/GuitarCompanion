@@ -1,6 +1,8 @@
 import React, { useState } from 'react'
 import { NOTE_NAMES, noteName, TUNINGS } from '../../../../shared/music'
 import { setToolTuning, useToolTuning } from './toolTuning'
+import { SelectField } from '../../components/SelectField'
+import { toOptions } from '../../components/selectOptions'
 
 export const Chips = <T extends string | number>({
   label,
@@ -50,22 +52,19 @@ export const TuningPicker: React.FC = () => {
     <div className="tuning-picker">
       <label className="tool-field">
         Tuning
-        <select
-          className="field-input"
+        <SelectField
           value={custom ? 'custom' : text}
-          onChange={(e) => {
-            const name = e.target.value
+          options={[
+            ...toOptions(TUNINGS.map((t) => t.name)),
+            { value: 'custom', label: 'Another tuning…' }
+          ]}
+          onChange={(name) => {
             setCustom(name === 'custom')
             setWrong(false)
             if (name === 'custom') setDraft(pitches.map(noteName).join(' '))
             else setToolTuning(name)
           }}
-        >
-          {TUNINGS.map((t) => (
-            <option key={t.name}>{t.name}</option>
-          ))}
-          <option value="custom">Another tuning…</option>
-        </select>
+        />
       </label>
       {custom && (
         <label className="tool-field">

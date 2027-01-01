@@ -1,9 +1,14 @@
 import React, { useState } from 'react'
 import { localDay, OTHER_PRACTICE } from '../../../../shared/planning'
+import { DateField } from '../../components/DateField'
 import { Modal } from '../../components/Modal'
+import { SelectField } from '../../components/SelectField'
+import { toOptions } from '../../components/selectOptions'
 import { Stepper } from '../../components/Stepper'
 import { playSessionService } from '../../services/PlaySessionService'
 import { saveGoal, useGoal } from './usePlan'
+
+const KINDS = toOptions(['Lesson', 'Improvising', 'Technique', 'Band rehearsal', 'Songwriting'])
 
 /** Practice that no tab was open for. */
 export const LogPracticeModal: React.FC<{ onClose: () => void }> = ({ onClose }) => {
@@ -36,30 +41,16 @@ export const LogPracticeModal: React.FC<{ onClose: () => void }> = ({ onClose })
           <p className="panel-hint">For practice without a tab. Time in tabs counts by itself.</p>
           <label className="tool-field">
             What did you do?
-            <input
-              className="field-input"
-              list="practice-kinds"
+            <SelectField
+              creatable
+              keepTyped
+              placeholder="Choose, or type your own"
               value={what}
-              placeholder="Lesson"
-              onChange={(e) => setWhat(e.target.value)}
-            />
-            <datalist id="practice-kinds">
-              {['Lesson', 'Improvising', 'Technique', 'Band rehearsal', 'Songwriting'].map((k) => (
-                <option key={k} value={k} />
-              ))}
-            </datalist>
-          </label>
-          <label className="tool-field">
-            Day
-            <input
-              type="date"
-              className="field-input"
-              value={day}
-              max={today}
-              required
-              onChange={(e) => setDay(e.target.value)}
+              options={KINDS}
+              onChange={setWhat}
             />
           </label>
+          <DateField label="Day" value={day} max={today} onChange={setDay} />
           <Stepper
             label="Minutes"
             value={minutes}

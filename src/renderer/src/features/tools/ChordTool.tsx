@@ -12,6 +12,7 @@ import { Fretboard } from '../../components/Fretboard'
 import { playPitches } from '../../services/guitarSound'
 import { Chips, NotePicker, TuningPicker } from './Pickers'
 import { useToolTuning } from './toolTuning'
+import { SelectField } from '../../components/SelectField'
 
 const pitchesOf = (shape: ChordShape, tuning: number[]): number[] =>
   shape.flatMap((fret, string) =>
@@ -30,13 +31,14 @@ const FindShapes: React.FC = () => {
       <NotePicker value={root} onChange={setRoot} />
       <label className="tool-field">
         Chord type
-        <select className="field-input" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
-          {CHORD_TYPES.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.label} ({noteName(root) + t.suffix})
-            </option>
-          ))}
-        </select>
+        <SelectField
+          value={typeId}
+          options={CHORD_TYPES.map((t) => ({
+            value: t.id,
+            label: `${t.label} (${noteName(root) + t.suffix})`
+          }))}
+          onChange={setTypeId}
+        />
       </label>
       <h2 className="tool-result">
         {name}

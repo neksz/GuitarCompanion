@@ -5,6 +5,7 @@ import type { ISetlistRecord } from '../../../../shared/practice'
 import { Modal } from '../../components/Modal'
 import { newId, saveRecord } from '../../services/practiceStore'
 import { moveItem, titleOf } from './planHelpers'
+import { SelectField } from '../../components/SelectField'
 
 export const SetlistEditor: React.FC<{
   setlist: ISetlistRecord | null
@@ -81,21 +82,13 @@ export const SetlistEditor: React.FC<{
               )
             })}
           </ol>
-          <select
-            className="field-input"
+          <SelectField
             aria-label="Add a song"
+            placeholder="Add a song…"
             value=""
-            onChange={(e) => setFids([...fids, e.target.value])}
-          >
-            <option value="" disabled>
-              Add a song…
-            </option>
-            {others.map((t) => (
-              <option key={t.id} value={t.id}>
-                {titleOf(t)}
-              </option>
-            ))}
-          </select>
+            options={others.map((t) => ({ value: t.id, label: titleOf(t) }))}
+            onChange={(fid) => setFids([...fids, fid])}
+          />
         </div>
         <div className="modal-actions in-form">
           <button type="button" className="btn btn-quiet" onClick={onClose}>

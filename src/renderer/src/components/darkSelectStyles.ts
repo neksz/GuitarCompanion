@@ -145,3 +145,57 @@ export function getDarkSelectStyles<
     })
   }
 }
+
+/** Looks like the other fields of a form, or has no box at all. */
+export function getFieldSelectStyles<Option>(
+  variant: 'field' | 'plain'
+): StylesConfig<Option, false> {
+  const dark = getDarkSelectStyles<Option>()
+  const plain = variant === 'plain'
+  return {
+    ...dark,
+    control: (base, state) => ({
+      ...base,
+      ...dark.control?.(base, state),
+      minHeight: plain ? 28 : 40,
+      borderRadius: 8,
+      borderColor: plain ? 'transparent' : state.isFocused ? 'var(--accent)' : '#444',
+      backgroundColor: plain ? 'transparent' : 'var(--surface-raised)',
+      boxShadow: plain && state.isFocused ? '0 0 0 1px var(--accent)' : 'none',
+      opacity: state.isDisabled ? 0.55 : 1,
+      '@media (max-width: 640px)': { fontSize: 16 }
+    }),
+    valueContainer: (base) => ({ ...base, padding: plain ? '0 4px' : '2px 12px' }),
+    dropdownIndicator: (base, state) => ({
+      ...base,
+      padding: plain ? 2 : 8,
+      color: '#8e8ea0',
+      transform: state.selectProps.menuIsOpen ? 'rotate(180deg)' : undefined,
+      transition: 'transform 0.15s ease'
+    }),
+    menu: (base, state) => ({
+      ...base,
+      ...dark.menu?.(base, state),
+      // Short fields would break every option into several lines
+      minWidth: plain ? 260 : 180
+    }),
+    menuList: (base, state) => ({
+      ...base,
+      ...dark.menuList?.(base, state),
+      maxHeight: Math.min(state.maxHeight, 320)
+    }),
+    option: (base, state) => ({
+      ...base,
+      ...dark.option?.(base, state),
+      overflowWrap: 'anywhere',
+      '@media (max-width: 640px)': { padding: '11px 12px', fontSize: 15 }
+    }),
+    groupHeading: (base) => ({
+      ...base,
+      color: '#cfa9ff',
+      fontSize: 12,
+      fontWeight: 600,
+      textTransform: 'none'
+    })
+  }
+}

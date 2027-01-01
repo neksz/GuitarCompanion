@@ -6,11 +6,19 @@ import { Stepper } from '../../components/Stepper'
 import { playPitches } from '../../services/guitarSound'
 import { Chips, NotePicker, TuningPicker } from './Pickers'
 import { useToolTuning } from './toolTuning'
+import { SelectField } from '../../components/SelectField'
 
 const FRETS = 17
 const PATTERNS = [
   ...SCALES.map((s) => ({ id: `scale:${s.name}`, name: s.name, intervals: s.intervals })),
   ...CHORD_TYPES.map((c) => ({ id: `chord:${c.id}`, name: c.label, intervals: c.intervals }))
+]
+
+const optionsFor = (kind: string): { value: string; label: string }[] =>
+  PATTERNS.filter((p) => p.id.startsWith(kind)).map((p) => ({ value: p.id, label: p.name }))
+const PATTERN_OPTIONS = [
+  { label: 'Scales', options: optionsFor('scale:') },
+  { label: 'Arpeggios', options: optionsFor('chord:') }
 ]
 
 export const ScaleTool: React.FC = () => {
@@ -51,26 +59,7 @@ export const ScaleTool: React.FC = () => {
       <div className="tool-fields">
         <label className="tool-field">
           Scale or arpeggio
-          <select
-            className="field-input"
-            value={patternId}
-            onChange={(e) => setPatternId(e.target.value)}
-          >
-            <optgroup label="Scales">
-              {PATTERNS.filter((p) => p.id.startsWith('scale:')).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="Arpeggios">
-              {PATTERNS.filter((p) => p.id.startsWith('chord:')).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </optgroup>
-          </select>
+          <SelectField value={patternId} options={PATTERN_OPTIONS} onChange={setPatternId} />
         </label>
         <TuningPicker />
       </div>

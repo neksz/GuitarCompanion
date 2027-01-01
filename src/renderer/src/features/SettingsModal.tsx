@@ -5,6 +5,23 @@ import { Loader } from '../components/Loader'
 import { api } from '../services/api'
 import { getIdleMinutes, setIdleMinutes } from '../services/practiceTimer'
 import { ISettings } from '../../../shared/types'
+import { SelectField } from '../components/SelectField'
+import { showError } from '../services/dialogs'
+
+const SORT_OPTIONS = [
+  { value: 'alpha', label: 'Alphabetical (A-Z)' },
+  { value: 'time', label: 'Practice Time (Most Time)' },
+  { value: 'played', label: 'Most Played (Times Opened)' },
+  { value: 'recent', label: 'Recently Accessed' },
+  { value: 'created', label: 'Recently Added' },
+  { value: 'artist', label: 'Artist' }
+]
+const FILE_TYPE_OPTIONS = [
+  { value: 'all', label: 'All Files' },
+  { value: 'pdf', label: 'PDF' },
+  { value: 'gp', label: 'Guitar Pro' },
+  { value: 'txt', label: 'Text' }
+]
 
 interface SettingsModalProps {
   onBackup: () => void
@@ -59,7 +76,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       onClose()
     } catch (err) {
       console.error('Failed to save settings', err)
-      alert('Failed to save settings')
+      showError('The settings could not be saved', err)
     } finally {
       setSaving(false)
     }
@@ -92,23 +109,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       <div className="modal-body wide-form">
         <div className="field">
           <label className="field-label">Default Sort Mode</label>
-          <select
+          <SelectField
+            aria-label="Default sort mode"
             value={settings.defaultSortMode}
-            onChange={(e) =>
-              setSettings({
-                ...settings,
-                defaultSortMode: e.target.value as ISettings['defaultSortMode']
-              })
+            options={SORT_OPTIONS}
+            onChange={(mode) =>
+              setSettings({ ...settings, defaultSortMode: mode as ISettings['defaultSortMode'] })
             }
-            className="field-input"
-          >
-            <option value="alpha">Alphabetical (A-Z)</option>
-            <option value="time">Practice Time (Most Time)</option>
-            <option value="played">Most Played (Times Opened)</option>
-            <option value="recent">Recently Accessed</option>
-            <option value="created">Recently Added</option>
-            <option value="artist">Artist</option>
-          </select>
+          />
         </div>
 
         <div className="field">
@@ -142,21 +150,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         <div className="field">
           <label className="field-label">Default File Type</label>
-          <select
+          <SelectField
+            aria-label="Default file type"
             value={settings.defaultFileType || 'all'}
-            onChange={(e) =>
-              setSettings({
-                ...settings,
-                defaultFileType: e.target.value as ISettings['defaultFileType']
-              })
+            options={FILE_TYPE_OPTIONS}
+            onChange={(type) =>
+              setSettings({ ...settings, defaultFileType: type as ISettings['defaultFileType'] })
             }
-            className="field-input"
-          >
-            <option value="all">All Files</option>
-            <option value="pdf">PDF</option>
-            <option value="gp">Guitar Pro</option>
-            <option value="txt">Text</option>
-          </select>
+          />
         </div>
 
         <div className="field">
@@ -185,22 +186,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           <label className="field-label" htmlFor="idle-minutes">
             Pause the practice timer
           </label>
-          <select
+          <SelectField
             id="idle-minutes"
-            className="field-input"
-            value={idleMinutes}
-            onChange={(e) => setIdleDraft(Number(e.target.value))}
-          >
-            {[...new Set([2, 5, 10, 20, 30, idleMinutes])]
-              .filter((m) => m > 0)
-              .sort((a, b) => a - b)
-              .map((m) => (
-                <option key={m} value={m}>
-                  After {m} idle minutes
-                </option>
-              ))}
-            <option value={0}>Never by itself</option>
-          </select>
+            value={String(idleMinutes)}
+            options={[
+              ...[...new Set([2, 5, 10, 20, 30, idleMinutes])]
+                .filter((m) => m > 0)
+                .sort((a, b) => a - b)
+                .map((m) => ({ value: String(m), label: `After ${m} idle minutes` })),
+              { value: '0', label: 'Never by itself' }
+            ]}
+            onChange={(minutes) => setIdleDraft(Number(minutes))}
+          />
           <small className="field-hint">
             Idle means no playing and no input. Applies to this device
           </small>

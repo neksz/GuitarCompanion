@@ -5,6 +5,7 @@ import { ConfirmationModal } from './ConfirmationModal'
 import { preloadScreens } from './lazyScreens'
 import { Icons } from '../components/Icons'
 import { api } from '../services/api'
+import { showError } from '../services/dialogs'
 import { LIBRARY_CHANGED, useConnection } from '../services/connection'
 import { openTab, useViewerStore } from '../services/viewerStore'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
@@ -323,13 +324,13 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           setCurrentUploadIndex(0)
         }
       } else {
-        alert('Upload failed: ' + res.error)
+        showError('The upload failed', res.error)
         // On failure we stop? Or skip? Let's stop for now as per plan logic (user can retry)
         // But generally users might want to continue. Let's stick to "stop and show error" for minimal risk.
       }
     } catch (err) {
       console.error('Upload Error:', err)
-      alert('Upload failed')
+      showError('The upload failed', err)
     }
   }
 
@@ -440,7 +441,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       if (newFileName && newFileName !== editTab.name) {
         const renameRes = await api.renameFile(editTab.id, newFileName)
         if (!renameRes.success) {
-          alert('Rename failed: ' + renameRes.error)
+          showError('The tab could not be renamed', renameRes.error)
           return
         }
       }
@@ -450,11 +451,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       if (res.success) {
         await loadTabs(false)
       } else {
-        alert('Update failed: ' + res.error)
+        showError('The changes could not be saved', res.error)
       }
     } catch (err) {
       console.error(err)
-      alert('Update failed')
+      showError('The changes could not be saved', err)
     } finally {
       setEditTab(null)
     }
@@ -481,11 +482,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         // We do NOT reload here to prevent the backend (which might be slow to update)
         // from overwriting our optimistic removal. Next manual refresh will sync.
       } else {
-        alert('Delete failed: ' + res.error)
+        showError('The tab could not be deleted', res.error)
       }
     } catch (err) {
       console.error(err)
-      alert('Delete failed')
+      showError('The tab could not be deleted', err)
     } finally {
       setDeleteTab(null)
     }
@@ -601,7 +602,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   const handleToggleOffline = async (tab: IGuitarTab): Promise<void> => {
     if (onDevice[tab.id] === 'kept') return stopKeepingOffline(tab.id)
     const error = await keepOffline(tab.id)
-    if (error) alert(`"${tab.name}" could not be kept: ${error}`)
+    if (error) showError(`"${tab.name}" could not be kept offline`, error)
   }
 
   const handleDownload = async (
@@ -615,11 +616,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         // In web, download is handled by browser. In electron, it might show success alert.
         // We can just imply success if no error.
       } else if (!res.canceled) {
-        alert('Download failed: ' + (res.error || 'Unknown error'))
+        showError('The download failed', res.error)
       }
     } catch (err) {
       console.error(err)
-      alert('Download failed')
+      showError('The download failed', err)
     }
   }
 

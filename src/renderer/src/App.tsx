@@ -10,6 +10,7 @@ import { StatisticsPage, ToolsPage } from './features/lazyScreens'
 import { SettingsModal } from './features/SettingsModal'
 import { BackupModal } from './features/BackupModal'
 import { ShortcutsModal } from './features/ShortcutsModal'
+import { DialogHost } from './features/DialogHost'
 import { MetronomeModal } from './features/MetronomeModal'
 import { RoutineBar } from './features/plan/RoutineBar'
 import { TabViewerHost } from './features/TabViewerHost'
@@ -144,6 +145,7 @@ const MainLayout: React.FC = () => {
       </Presence>
 
       <MetronomeModal />
+      <DialogHost />
 
       <div
         className={`sidebar-overlay ${isSidebarOpen ? 'visible' : ''}`}

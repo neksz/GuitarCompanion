@@ -4,6 +4,7 @@ import type { IGuitarTab } from '../../../../shared/types'
 import type { IRoutineRecord, ISetlistRecord } from '../../../../shared/practice'
 import { dueForReview } from '../../../../shared/planning'
 import { Presence } from '../../components/Presence'
+import { confirmDelete } from '../../services/dialogs'
 import { removeRecord, useRecords } from '../../services/practiceStore'
 import { playSetlist, startRoutine } from '../../services/routineRunner'
 import { openTab } from '../../services/viewerStore'
@@ -32,7 +33,9 @@ const Item: React.FC<{
     <button
       type="button"
       className="icon-btn ghost"
-      onClick={() => window.confirm(`Delete "${name}"?`) && onDelete()}
+      onClick={async () => {
+        if (await confirmDelete(`Delete "${name}"?`, 'Your tabs stay in the library.')) onDelete()
+      }}
       aria-label={`Delete ${name}`}
     >
       <Trash2 size={15} />

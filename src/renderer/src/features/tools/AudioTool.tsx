@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, FileAudio, Pause, Play, Plus, Trash2, Upload } from 'lucide-react'
+import { Slider } from '../../components/Slider'
 import { Stepper } from '../../components/Stepper'
+import { confirmDelete } from '../../services/dialogs'
 import { localDb } from '../../services/localDb'
 import { newId } from '../../services/practiceStore'
 import { formatClock } from '../../utils/format'
@@ -114,13 +116,12 @@ const Player: React.FC<{ file: IAudioFile; onChange: (file: IAudioFile) => void 
             style={{ left: percent(from), width: percent((to ?? Math.max(time, from)) - from) }}
           />
         )}
-        <input
-          type="range"
+        <Slider
           min={0}
           max={length || 1}
           step={0.05}
           value={time}
-          onChange={(e) => seek(Number(e.target.value))}
+          onChange={seek}
           aria-label="Position"
           aria-valuetext={formatClock(time)}
         />
@@ -311,8 +312,13 @@ export const AudioTool: React.FC = () => {
               type="button"
               className="icon-btn ghost"
               aria-label={`Remove ${file.name} from this device`}
-              onClick={() => {
-                if (!window.confirm(`Remove "${file.name}" and its loops from this device?`)) return
+              onClick={async () => {
+                const sure = await confirmDelete(
+                  'Remove audio file',
+                  `Remove "${file.name}" and its loops from this device?`,
+                  'Remove'
+                )
+                if (!sure) return
                 setFiles((list) => (list ?? []).filter((f) => f.id !== file.id))
                 void localDb.delete('audio', file.id)
               }}

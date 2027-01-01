@@ -1,5 +1,6 @@
 import React from 'react'
 import { Play, Square } from 'lucide-react'
+import { Slider } from '../components/Slider'
 import { Stepper } from '../components/Stepper'
 import type { ISpeedTrainer } from '../../../shared/speedTrainer'
 
@@ -137,14 +138,13 @@ export const GpPracticePage: React.FC<GpPracticePageProps> = (p) => {
           >
             S
           </button>
-          <input
-            type="range"
-            min="0"
-            max="1.5"
-            step="0.05"
+          <Slider
+            min={0}
+            max={1.5}
+            step={0.05}
             value={track.volume}
             aria-label={`Volume of ${track.name}`}
-            onChange={(e) => p.onMixChange({ ...track, volume: Number(e.target.value) })}
+            onChange={(volume) => p.onMixChange({ ...track, volume })}
           />
         </div>
       ))}

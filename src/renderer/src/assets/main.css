@@ -43,14 +43,14 @@ body {
   background: #555;
 }
 
-/* Utility to hide number input spinners */
-.no-spin::-webkit-inner-spin-button,
-.no-spin::-webkit-outer-spin-button {
+/* The browser's own arrows do not fit the app */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
   -webkit-appearance: none;
   margin: 0;
 }
 
-.no-spin {
+input[type='number'] {
   -moz-appearance: textfield;
   appearance: textfield;
 }
@@ -1654,35 +1654,8 @@ body {
 }
 
 .gp-track-dropdown {
-  background: transparent;
-  border: none;
-  color: #f0f0f5;
-  font-size: 13px;
+  width: 170px;
   font-weight: 500;
-  outline: none;
-  cursor: pointer;
-  max-width: 280px;
-}
-
-.gp-track-dropdown option {
-  background: #1c1c28;
-  color: #f0f0f5;
-}
-
-.gp-mobile-track-select {
-  width: 100%;
-  padding: 10px 12px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  border-radius: 8px;
-  color: #ffffff;
-  font-size: 14px;
-  outline: none;
-}
-
-.gp-mobile-track-select option {
-  background: #1c1c28;
-  color: #ffffff;
 }
 
 /* Score Viewport & Themes - Full Viewport Coverage */
@@ -2032,7 +2005,6 @@ body {
 
 .gp-speed-slider {
   width: 100px;
-  accent-color: #bb86fc;
   cursor: pointer;
 }
 
@@ -2082,7 +2054,6 @@ body {
 
 .gp-volume-slider {
   width: 80px;
-  accent-color: #bb86fc;
   cursor: pointer;
 }
 

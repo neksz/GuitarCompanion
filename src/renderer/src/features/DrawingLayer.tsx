@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { Eraser, Highlighter, Pencil, Trash2, Undo2, X } from 'lucide-react'
+import { confirmDelete } from '../services/dialogs'
 import { create } from 'zustand'
 import type { IDrawingStroke } from '../../../shared/practice'
 import { findRecord, saveRecord, useRecords } from '../services/practiceStore'
@@ -193,8 +194,8 @@ export const DrawingToolbar: React.FC<DrawingToolbarProps> = ({
         aria-label="Clear page"
         title="Clear page"
         disabled={!latest}
-        onClick={() => {
-          if (window.confirm('Remove all drawings from this page?')) {
+        onClick={async () => {
+          if (await confirmDelete('Clear page', 'Remove all drawings from this page?', 'Remove')) {
             drawings.forEach((d) => saveStrokes(fid, d.page, []))
           }
         }}

@@ -37,6 +37,7 @@ import { PracticeCalendar } from './plan/PracticeCalendar'
 import { LogPracticeModal } from './plan/SmallForms'
 import { SongProgress } from './plan/SongProgress'
 import { api } from '../services/api'
+import { confirmDelete, showError } from '../services/dialogs'
 import { LIBRARY_CHANGED } from '../services/connection'
 import { openTab, useViewerStore } from '../services/viewerStore'
 import { FillingLine } from '../components/Loader'
@@ -165,14 +166,14 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
         )
 
       if (!tab) {
-        alert(`Tab "${item.name}" could not be found in your library.`)
+        showError('Tab not found', `"${item.name}" is not in your library anymore.`)
         return
       }
 
       await openTab(tab)
     } catch (err) {
       console.error('[StatisticsPage] Failed to open file:', err)
-      alert('Failed to open file')
+      showError('The tab could not be opened', err)
     }
   }
 
@@ -362,8 +363,10 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
                   type="button"
                   className="icon-btn ghost"
                   aria-label={`Delete ${s.fn}`}
-                  onClick={() => {
-                    if (window.confirm(`Delete "${s.fn}" from your history?`)) {
+                  onClick={async () => {
+                    if (
+                      await confirmDelete('Delete practice', `Delete "${s.fn}" from your history?`)
+                    ) {
                       void playSessionService.removeSession(s)
                     }
                   }}
