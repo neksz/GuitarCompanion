@@ -784,7 +784,17 @@ body {
   justify-content: center;
   transition: all 0.15s ease;
   flex-shrink: 0;
+  position: relative;
   z-index: 25;
+}
+
+/* Invisible hit area reaching the window's top-right corner, so flicking the mouse there
+   hits the button. Top/right overshoot the edge (clipped by the overlay) so the corner stays
+   covered while the button is scaled down on :active. */
+.pdf-close-btn::before {
+  content: '';
+  position: absolute;
+  inset: -24px -24px -10px -6px;
 }
 
 .pdf-close-btn:hover {
