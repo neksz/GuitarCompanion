@@ -1,34 +1,24 @@
-import { Storage, File as MegaFile } from 'megajs'
+import { Storage, type MutableFile } from 'megajs'
 import {
+  AuthStatus,
   IGuitarTab,
   ILoginCredentials,
   ITabAttributes,
   IGlobalApi,
   ISettings,
-  IPlaySession,
-  IPlaySessionLog
+  IStoredDoc
 } from '../../../shared/types'
+import { getFileType } from '../../../shared/fileType'
+import {
+  isHiddenFile,
+  isSessionRejected,
+  readDocCopies,
+  refreshStorage,
+  uploadToFolder,
+  writeDocCopy
+} from '../../../shared/megaFolder'
 
-interface IMegaNode {
-  nodeId?: string
-  name?: string
-  size?: number
-  directory?: boolean
-  children?: IMegaNode[]
-  root?: IMegaNode
-  reload?: (cb: (err?: Error | null) => void) => void
-  setAttributes?: (attrs: Record<string, unknown>, cb: (err?: Error | null) => void) => void
-  upload?: (options: { name: string; size: number }, data: Uint8Array) => IMegaUploadStream
-  delete?: (cb?: (err?: Error | null) => void) => Promise<void>
-  rename?: (newName: string, cb: (err?: Error | null) => void) => void
-  download?: (options?: Record<string, unknown>) => NodeJS.ReadableStream
-  attributes?: ITabAttributes
-}
-
-interface IMegaUploadStream {
-  on(event: 'complete', listener: (file?: IMegaNode) => void): this
-  on(event: 'error', listener: (err: Error) => void): this
-}
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 interface IWindowFileSystem {
   showSaveFilePicker?: (options: {
@@ -44,87 +34,66 @@ interface IWindowFileSystem {
 
 export class WebMegaService implements IGlobalApi {
   private storage: Storage | null = null
-  private rootFolder: IMegaNode | null = null
+  private rootFolder: MutableFile | null = null
+  private restoring: Promise<AuthStatus> | null = null
   private readonly FOLDER_NAME = import.meta.env.DEV ? 'GuitarCompanionDev' : 'GuitarCompanionTabs'
 
-  constructor() {
-    // Try to restore session from saved JSON data
-    const savedSession = localStorage.getItem('mega_session')
-    if (savedSession) {
-      console.log('[WebMegaService] Found saved session, attempting auto-login')
-      try {
-        const sessionData = JSON.parse(savedSession)
-        this.storage = Storage.fromJSON(sessionData)
+  /** Signs in with the saved session, if there is one. Safe to call again after a lost connection. */
+  async checkAuth(): Promise<AuthStatus> {
+    if (this.storage && this.rootFolder) return 'ok'
+    this.restoring ??= this.restoreSession().finally(() => (this.restoring = null))
+    return this.restoring
+  }
 
-        this.storage.ready
-          .then(async () => {
-            console.log('[WebMegaService] Auto-login successful')
-
-            // Check if root is missing and reload (same as Electron version)
-            const extendedStorage = this.storage as unknown as IMegaNode | null
-            if (extendedStorage && !extendedStorage.root) {
-              console.log('[WebMegaService] Root is missing, reloading files...')
-              try {
-                await new Promise<void>((res, rej) => {
-                  if (extendedStorage.reload) {
-                    extendedStorage.reload((err) => (err ? rej(err) : res()))
-                  } else {
-                    res()
-                  }
-                })
-                console.log('[WebMegaService] Reload successful, root now available')
-              } catch (reloadErr) {
-                console.error('[WebMegaService] Reload failed', reloadErr)
-              }
-            }
-
-            // Ensure GuitarCompanionTabs folder exists
-            try {
-              await this.ensureFolder()
-              console.log('[WebMegaService] GuitarCompanionTabs folder ready')
-            } catch (err) {
-              console.error('[WebMegaService] Failed to ensure folder', err)
-              // If folder creation fails (e.g. storage not ready), clear session to force re-login
-              localStorage.removeItem('mega_session')
-              this.storage = null
-              this.rootFolder = null
-            }
-          })
-          .catch((err) => {
-            console.error('[WebMegaService] Auto-login failed, clearing saved session', err)
-            localStorage.removeItem('mega_session')
-            this.storage = null
-          })
-      } catch (e) {
-        console.error('[WebMegaService] Exception during auto-login', e)
-        localStorage.removeItem('mega_session')
-      }
+  private async restoreSession(): Promise<AuthStatus> {
+    const saved = localStorage.getItem('mega_session')
+    if (!saved) return 'signed-out'
+    try {
+      const storage = Storage.fromJSON(JSON.parse(saved))
+      await storage.ready
+      await refreshStorage(storage)
+      this.storage = storage
+      await this.ensureFolder()
+      return 'ok'
+    } catch (e) {
+      console.error('[WebMegaService] Could not restore the session:', e)
+      this.storage = null
+      this.rootFolder = null
+      // Keep the session when there is just no connection
+      if (!isSessionRejected(e) && !(e instanceof SyntaxError)) return 'offline'
+      localStorage.removeItem('mega_session')
+      return 'signed-out'
     }
   }
 
   private async ensureFolder(): Promise<void> {
-    if (!this.storage) return
-
-    // Check if root exists
-    if (!this.storage.root) {
-      throw new Error('Storage root is not ready')
-    }
-
-    // Find or create folder
-    const files = (this.storage.root as unknown as IMegaNode).children
-    this.rootFolder = files?.find((f) => f.name === this.FOLDER_NAME && f.directory) || null
-
-    if (!this.rootFolder) {
-      console.log('[WebMegaService] Creating GuitarCompanionTabs folder...')
-      const newFolder = await this.storage.mkdir(this.FOLDER_NAME)
-      this.rootFolder = newFolder as unknown as IMegaNode
-    } else {
-      console.log('[WebMegaService] GuitarCompanionTabs folder found')
-    }
+    if (!this.storage?.root) throw new Error('Storage root is not ready')
+    this.rootFolder =
+      this.storage.root.children?.find((f) => f.name === this.FOLDER_NAME && f.directory) ||
+      (await this.storage.mkdir(this.FOLDER_NAME))
   }
 
-  async checkAuth(): Promise<boolean> {
-    return !!this.storage && !!this.storage.key
+  private requireFolder(): MutableFile {
+    if (!this.rootFolder) throw new Error('Not connected to MEGA')
+    return this.rootFolder
+  }
+
+  private requireFile(id: string): MutableFile {
+    const file = this.requireFolder().children?.find((f) => f.nodeId === id)
+    if (!file) throw new Error('File not found')
+    return file
+  }
+
+  private async attempt<T extends object>(
+    what: string,
+    run: () => Promise<T>
+  ): Promise<{ success: true } & T> {
+    try {
+      return { success: true, ...(await run()) }
+    } catch (e) {
+      console.error(`[WebMegaService] ${what} failed:`, e)
+      return { success: false, error: errorText(e) } as unknown as { success: true } & T
+    }
   }
 
   async login(creds: ILoginCredentials): Promise<{ success: boolean; error?: string }> {
@@ -197,28 +166,19 @@ export class WebMegaService implements IGlobalApi {
   }
 
   async getFiles(): Promise<IGuitarTab[]> {
-    if (!this.rootFolder || !this.rootFolder.children) {
-      console.log('[WebMegaService] getFiles: No rootFolder or children')
-      return []
-    }
-
-    return this.rootFolder.children
+    return (this.rootFolder?.children || [])
+      .filter((f) => !isHiddenFile(f.name))
       .map((f) => {
-        const attrs = f.attributes || {}
-        const ext = (f.name || '').split('.').pop()?.toLowerCase() || 'other'
-        const tabType: IGuitarTab['type'] =
-          ext === 'pdf' || ext === 'gp5' || ext === 'txt' ? ext : 'other'
-
+        const type = getFileType(f.name || '')
         return {
           id: f.nodeId || '',
           name: f.name || 'Unknown',
           size: f.size || 0,
-          type: tabType,
-          attributes: attrs,
+          type: type === 'gp' ? 'gp5' : type,
+          attributes: (f.attributes as ITabAttributes) || {},
           downloadUrl: ''
         }
       })
-      .filter((t) => t.name !== 'settings.json' && t.name !== 'play_sessions.json')
   }
 
   async uploadFile(
@@ -226,108 +186,37 @@ export class WebMegaService implements IGlobalApi {
     _filePath: string,
     fileName: string,
     attributes: ITabAttributes
-  ): Promise<{ success: boolean; error?: string }> {
-    if (!this.rootFolder) return { success: false, error: 'Not logged in' }
+  ): Promise<{ success: boolean; id?: string; error?: string }> {
+    return this.uploadData(fileName, new Uint8Array(await file.arrayBuffer()), attributes)
+  }
 
-    try {
-      console.log('[WebMegaService] Starting upload...', fileName)
-      const arrayBuffer = await file.arrayBuffer()
-      const buffer = new Uint8Array(arrayBuffer)
-      const folderNode = this.rootFolder
-
-      return new Promise((resolve) => {
-        if (!folderNode.upload) {
-          resolve({ success: false, error: 'Folder upload method unavailable' })
-          return
-        }
-
-        const upload = folderNode.upload(
-          {
-            name: fileName,
-            size: file.size
-          },
-          buffer
-        )
-
-        upload.on('complete', async (uploadedFile?: IMegaNode) => {
-          console.log('[WebMegaService] Upload complete')
-
-          // Set attributes if provided
-          if (attributes && Object.keys(attributes).length > 0) {
-            try {
-              // Find the file if not provided in event
-              let f = uploadedFile
-              if (!f) {
-                // Reload folder to find the new file
-                if (folderNode.reload) {
-                  await new Promise<void>((res) => folderNode.reload?.(() => res()))
-                }
-                f = this.rootFolder?.children?.find((child) => child.name === fileName)
-              }
-
-              if (f && f.setAttributes) {
-                console.log('[WebMegaService] Setting attributes...', attributes)
-                await new Promise<void>((res, rej) => {
-                  f?.setAttributes?.(attributes as Record<string, unknown>, (err) =>
-                    err ? rej(err) : res()
-                  )
-                })
-
-                // One final reload to ensure UI sees the attributes
-                if (folderNode.reload) {
-                  await new Promise<void>((res) => folderNode.reload?.(() => res()))
-                }
-                console.log('[WebMegaService] Attributes set successfully')
-              }
-            } catch (attrErr) {
-              console.error('[WebMegaService] Failed to set attributes:', attrErr)
-            }
-          }
-
-          resolve({ success: true })
-        })
-
-        upload.on('error', (err: Error) => {
-          console.error('[WebMegaService] Upload error:', err)
-          resolve({ success: false, error: err.message })
-        })
-      })
-    } catch (e: unknown) {
-      console.error('[WebMegaService] Upload exception:', e)
-      const msg = e instanceof Error ? e.message : 'Unknown upload error'
-      return { success: false, error: msg }
-    }
+  async uploadData(
+    name: string,
+    data: Uint8Array,
+    attributes: ITabAttributes
+  ): Promise<{ success: boolean; id?: string; error?: string }> {
+    return this.attempt('Upload', async () => ({
+      id: await uploadToFolder(this.requireFolder(), name, data, attributes)
+    }))
   }
 
   async deleteFile(id: string): Promise<{ success: boolean; error?: string }> {
-    if (!this.rootFolder) return { success: false, error: 'Not logged in' }
-
-    const node = this.rootFolder.children?.find((f) => f.nodeId === id)
-    if (node && node.delete) {
-      await node.delete()
-      return { success: true }
-    }
-    return { success: false, error: 'File not found' }
+    return this.attempt('Delete', async () => {
+      const file = this.requireFile(id)
+      await file.delete()
+      // The list also hears about this from MEGA, but only a moment later
+      const siblings = this.rootFolder?.children
+      const index = siblings?.indexOf(file) ?? -1
+      if (index !== -1) siblings?.splice(index, 1)
+      if (this.storage) delete this.storage.files[id]
+      return {}
+    })
   }
 
   async renameFile(id: string, newName: string): Promise<{ success: boolean; error?: string }> {
-    if (!this.rootFolder || !this.rootFolder.children) {
-      return { success: false, error: 'Not logged in' }
-    }
-
-    const node = this.rootFolder.children.find((f) => f.nodeId === id)
-    if (!node || !node.rename) {
-      return { success: false, error: 'File not found' }
-    }
-
-    return new Promise((resolve) => {
-      node.rename?.(newName, (err) => {
-        if (err) {
-          resolve({ success: false, error: err.message })
-        } else {
-          resolve({ success: true })
-        }
-      })
+    return this.attempt('Rename', async () => {
+      await this.requireFile(id).rename(newName)
+      return {}
     })
   }
 
@@ -335,43 +224,9 @@ export class WebMegaService implements IGlobalApi {
     id: string,
     attributes: ITabAttributes
   ): Promise<{ success: boolean; error?: string }> {
-    if (!this.rootFolder || !this.rootFolder.children) {
-      return { success: false, error: 'Not logged in' }
-    }
-
-    const node = this.rootFolder.children.find((f) => f.nodeId === id)
-    if (!node) {
-      return { success: false, error: 'File not found' }
-    }
-
-    const folderNode = this.rootFolder
-
-    return new Promise((resolve) => {
-      if (node.setAttributes) {
-        node.setAttributes(attributes as Record<string, unknown>, (err) => {
-          if (err) {
-            console.error('[WebMegaService] Error setting attributes:', err)
-            resolve({ success: false, error: err.message })
-          } else {
-            console.log('[WebMegaService] Attributes updated successfully')
-            // Reload folder to refresh cache (like Electron version)
-            if (folderNode.reload) {
-              try {
-                folderNode.reload(() => {
-                  resolve({ success: true })
-                })
-              } catch (reloadErr) {
-                console.error('[WebMegaService] Reload error after update:', reloadErr)
-                resolve({ success: true }) // Still resolve as success since attributes were set
-              }
-            } else {
-              resolve({ success: true })
-            }
-          }
-        })
-      } else {
-        resolve({ success: false, error: 'File does not support attributes' })
-      }
+    return this.attempt('Saving details', async () => {
+      await this.requireFile(id).setAttributes(attributes as unknown as JSON)
+      return {}
     })
   }
 
@@ -382,46 +237,38 @@ export class WebMegaService implements IGlobalApi {
     return '' // Web doesn't have true filesystem paths
   }
 
-  async openFile(
-    id: string,
-    name: string
-  ): Promise<{ success: boolean; data?: string; mimeType?: string; error?: string }> {
-    if (!this.rootFolder) return { success: false, error: 'Not logged in' }
-    const node = this.rootFolder.children?.find((f) => f.nodeId === id)
-    if (!node) return { success: false, error: 'File not found' }
+  async readFile(
+    id: string
+  ): Promise<{ success: boolean; data?: Uint8Array<ArrayBuffer>; error?: string }> {
+    return this.attempt('Download', async () => ({
+      data: new Uint8Array(await this.requireFile(id).downloadBuffer({}))
+    }))
+  }
 
-    // Determine MIME type based on file extension
-    const lower = name.toLowerCase()
-    const isPdf = lower.endsWith('.pdf')
-    const isGuitarPro =
-      lower.endsWith('.gp3') ||
-      lower.endsWith('.gp4') ||
-      lower.endsWith('.gp5') ||
-      lower.endsWith('.gpx') ||
-      lower.endsWith('.gp')
+  async openExternally(id: string): Promise<{ success: boolean; error?: string }> {
+    return this.attempt('Open', async () => {
+      const blob = new Blob([new Uint8Array(await this.requireFile(id).downloadBuffer({}))])
+      window.open(URL.createObjectURL(blob), '_blank')
+      return {}
+    })
+  }
 
-    let mimeType = 'text/plain'
-    if (isPdf) mimeType = 'application/pdf'
-    else if (isGuitarPro) mimeType = 'application/x-guitar-pro'
+  async readDoc(name: string): Promise<{ success: boolean; docs?: IStoredDoc[]; error?: string }> {
+    return this.attempt(`Reading ${name}`, async () => {
+      const folder = this.requireFolder()
+      if (this.storage) await refreshStorage(this.storage)
+      return { docs: await readDocCopies(folder, name) }
+    })
+  }
 
-    // Download the file as a blob
-    const blob = await this.downloadToBlob(node, mimeType)
-
-    // For PDFs and Guitar Pro files, return a blob URL for in-app viewing
-    if (isPdf) {
-      const url = URL.createObjectURL(blob)
-      return { success: true, data: url, mimeType: 'application/pdf' }
-    }
-
-    if (isGuitarPro) {
-      const url = URL.createObjectURL(blob)
-      return { success: true, data: url, mimeType: 'application/x-guitar-pro' }
-    }
-
-    // For other non-PDF/GP files, open in new tab as before
-    const url = URL.createObjectURL(blob)
-    window.open(url, '_blank')
-    return { success: true }
+  async writeDoc(
+    name: string,
+    data: unknown,
+    replaces: string[]
+  ): Promise<{ success: boolean; id?: string; error?: string }> {
+    return this.attempt(`Saving ${name}`, async () => ({
+      id: await writeDocCopy(this.requireFolder(), name, data, replaces)
+    }))
   }
 
   async downloadFile(
@@ -451,7 +298,7 @@ export class WebMegaService implements IGlobalApi {
       else if (ext === 'gp' || ext === 'gp3' || ext === 'gp4' || ext === 'gp5' || ext === 'gpx')
         mimeType = 'application/octet-stream'
 
-      const blob = await this.downloadToBlob(node, mimeType)
+      const blob = new Blob([new Uint8Array(await node.downloadBuffer({}))], { type: mimeType })
       console.log('[WebMegaService] Blob created, size:', blob.size, 'type:', blob.type)
 
       // Try File System Access API first (Chrome/Edge)
@@ -514,141 +361,24 @@ export class WebMegaService implements IGlobalApi {
     }
   }
 
-  private async downloadToBlob(node: IMegaNode | MegaFile, mimeType?: string): Promise<Blob> {
-    return new Promise((resolve, reject) => {
-      const chunks: BlobPart[] = []
-      const megaNode = node as unknown as IMegaNode
-      if (!megaNode.download) {
-        reject(new Error('Download method not available on node'))
-        return
-      }
-
-      const stream = megaNode.download()
-
-      stream.on('data', (chunk: Uint8Array) => {
-        chunks.push(new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength) as BlobPart)
-      })
-
-      stream.on('end', () => {
-        const blob = new Blob(chunks, mimeType ? { type: mimeType } : undefined)
-        resolve(blob)
-      })
-
-      stream.on('error', (err: Error) => {
-        reject(err)
-      })
-    })
-  }
-
   async getSettings(): Promise<ISettings> {
-    const defaultSettings: ISettings = {
-      defaultSortMode: 'alpha'
-    }
-
-    if (!this.rootFolder || !this.rootFolder.children) {
-      return defaultSettings
-    }
-
-    const settingsFile = this.rootFolder.children.find((f) => f.name === 'settings.json')
-    if (!settingsFile) {
-      return defaultSettings
-    }
-
+    const defaults: ISettings = { defaultSortMode: 'alpha', defaultSortDirection: 'asc' }
+    if (!this.rootFolder) return defaults
     try {
-      console.log('[WebMegaService] Downloading settings.json')
-      const blob = await this.downloadToBlob(settingsFile, 'application/json')
-      const text = await blob.text()
-      const settings = JSON.parse(text)
-      return { ...defaultSettings, ...settings }
+      const copies = await readDocCopies(this.rootFolder, 'settings.json')
+      return { ...defaults, ...(copies.at(-1)?.data as Partial<ISettings> | undefined) }
     } catch (e) {
       console.error('[WebMegaService] Error loading settings:', e)
-      return defaultSettings
+      return defaults
     }
   }
 
   async saveSettings(settings: ISettings): Promise<{ success: boolean; error?: string }> {
-    if (!this.rootFolder) return { success: false, error: 'Not logged in' }
-
-    try {
-      console.log('[WebMegaService] Saving settings...', settings)
-      const jsonString = JSON.stringify(settings, null, 2)
-      const blob = new Blob([jsonString], { type: 'application/json' })
-      // Convert to file for upload
-      const file = new File([blob], 'settings.json', { type: 'application/json' })
-
-      const existing = this.rootFolder.children?.find((f) => f.name === 'settings.json')
-      if (existing && existing.delete) {
-        console.log('[WebMegaService] Deleting old settings file...')
-        await new Promise<void>((resolve) => {
-          existing.delete?.((err) => {
-            if (err) console.error('Error deleting old settings:', err)
-            resolve()
-          })
-        })
-      }
-
-      return this.uploadFile(file, '', 'settings.json', {})
-    } catch (e: unknown) {
-      console.error('[WebMegaService] Save settings error:', e)
-      const msg = e instanceof Error ? e.message : 'Unknown error saving settings'
-      return { success: false, error: msg }
-    }
-  }
-
-  async getPlaySessions(): Promise<IPlaySession[]> {
-    if (!this.rootFolder || !this.rootFolder.children) {
-      return []
-    }
-
-    const sessionFile = this.rootFolder.children.find((f) => f.name === 'play_sessions.json')
-    if (!sessionFile) {
-      return []
-    }
-
-    try {
-      console.log('[WebMegaService] Downloading play_sessions.json')
-      const blob = await this.downloadToBlob(sessionFile, 'application/json')
-      const text = await blob.text()
-      const data: IPlaySessionLog | IPlaySession[] = JSON.parse(text)
-      if (Array.isArray(data)) {
-        return data
-      }
-      return data?.sessions || []
-    } catch (e) {
-      console.error('[WebMegaService] Error loading play sessions:', e)
-      return []
-    }
-  }
-
-  async savePlaySessions(sessions: IPlaySession[]): Promise<{ success: boolean; error?: string }> {
-    if (!this.rootFolder) return { success: false, error: 'Not logged in' }
-
-    try {
-      console.log('[WebMegaService] Saving play sessions...', sessions.length)
-      const logData: IPlaySessionLog = {
-        version: 1,
-        sessions
-      }
-      const jsonString = JSON.stringify(logData)
-      const blob = new Blob([jsonString], { type: 'application/json' })
-      const file = new File([blob], 'play_sessions.json', { type: 'application/json' })
-
-      const existing = this.rootFolder.children?.find((f) => f.name === 'play_sessions.json')
-      if (existing && existing.delete) {
-        console.log('[WebMegaService] Deleting old play_sessions file...')
-        await new Promise<void>((resolve) => {
-          existing.delete?.((err) => {
-            if (err) console.error('Error deleting old play_sessions:', err)
-            resolve()
-          })
-        })
-      }
-
-      return this.uploadFile(file, '', 'play_sessions.json', {})
-    } catch (e: unknown) {
-      console.error('[WebMegaService] Save play sessions error:', e)
-      const msg = e instanceof Error ? e.message : 'Unknown error saving play sessions'
-      return { success: false, error: msg }
-    }
+    const old = (this.rootFolder?.children || []).filter((f) => f.name === 'settings.json')
+    return this.writeDoc(
+      'settings.json',
+      settings,
+      old.map((f) => f.nodeId as string)
+    )
   }
 }

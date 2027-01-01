@@ -1,5 +1,8 @@
 import { IPlaySession } from '../../../shared/types'
+import { mergeSessions, parseSessions } from '../../../shared/practice'
 import { api } from './api'
+import { localDb } from './localDb'
+import { SyncedStore } from './syncedStore'
 
 export type Granularity = 'day' | 'week' | 'month' | 'year'
 
@@ -30,74 +33,49 @@ export interface ISongLeaderboardEntry {
   lastPlayed: string
 }
 
+const DOC = 'play_sessions.json'
+
+export const newSessionId = (): string =>
+  `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`
+
 class PlaySessionService {
-  private sessionsCache: IPlaySession[] | null = null
-  private loadPromise: Promise<IPlaySession[]> | null = null
-  private saveTimeout: ReturnType<typeof setTimeout> | null = null
+  readonly store = new SyncedStore<IPlaySession>({
+    name: DOC,
+    remote: api,
+    local: {
+      get: () => localDb.get('kv', DOC),
+      set: (value) => localDb.set('kv', DOC, value)
+    },
+    parse: parseSessions,
+    serialize: (sessions) => ({ version: 1, sessions }),
+    merge: mergeSessions
+  })
 
-  async getSessions(forceRefresh = false): Promise<IPlaySession[]> {
-    if (this.sessionsCache && !forceRefresh) {
-      return this.sessionsCache
-    }
-
-    if (this.loadPromise && !forceRefresh) {
-      return this.loadPromise
-    }
-
-    this.loadPromise = (async () => {
-      try {
-        if (api.getPlaySessions) {
-          const sessions = await api.getPlaySessions()
-          this.sessionsCache = Array.isArray(sessions) ? sessions : []
-        } else {
-          this.sessionsCache = []
-        }
-      } catch (err) {
-        console.error('[PlaySessionService] Failed to load sessions:', err)
-        this.sessionsCache = []
-      } finally {
-        this.loadPromise = null
-      }
-      return this.sessionsCache || []
-    })()
-
-    return this.loadPromise
+  /** The practice history, oldest first. With `refresh`, also asks for other devices' sessions. */
+  async getSessions(refresh = false): Promise<IPlaySession[]> {
+    return (await this.store.load(refresh)).filter((s) => !s.del)
   }
 
+  /** Resolves once the session is safe on this device. Saving it to MEGA follows by itself. */
   async recordSession(params: {
+    id?: string
     fid: string
     fn: string
     dur: number
     ts?: string
   }): Promise<void> {
     if (params.dur <= 0) return
-
-    const sessions = await this.getSessions()
-    const newSession: IPlaySession = {
-      id: `${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+    await this.store.put({
+      id: params.id || newSessionId(),
       ts: params.ts || new Date().toISOString(),
       fid: params.fid,
       fn: params.fn,
       dur: Math.round(params.dur)
-    }
+    })
+  }
 
-    sessions.push(newSession)
-    this.sessionsCache = sessions
-
-    // Clear any previous debounce timeout and save immediately
-    if (this.saveTimeout) {
-      clearTimeout(this.saveTimeout)
-      this.saveTimeout = null
-    }
-
-    try {
-      if (api.savePlaySessions && this.sessionsCache) {
-        await api.savePlaySessions(this.sessionsCache)
-        console.log('[PlaySessionService] Saved play sessions to storage')
-      }
-    } catch (err) {
-      console.error('[PlaySessionService] Failed to save sessions:', err)
-    }
+  async removeSession(session: IPlaySession): Promise<void> {
+    await this.store.put({ ...session, del: true })
   }
 
   getOverallStats(sessions: IPlaySession[]): IOverallStats {

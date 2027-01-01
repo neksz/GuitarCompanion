@@ -18,7 +18,7 @@ import {
   Flame,
   RotateCw,
   X,
-  Clock,
+  Pencil,
   SlidersHorizontal
 } from 'lucide-react'
 
@@ -32,6 +32,16 @@ import { SelectionThumb } from '../components/SelectionThumb'
 import { Loader } from '../components/Loader'
 import { useIsClosing, usePresence } from '../utils/usePresence'
 import { useSheetDrag } from '../utils/useSheetDrag'
+import { useAutoScroll } from '../utils/useAutoScroll'
+import { isTyping, pedalStep, scrollByScreen } from '../utils/pedals'
+import { AutoScrollControl } from '../components/AutoScrollControl'
+import { PracticeTimerBadge } from '../components/PracticeTimerBadge'
+import { QueueNav } from '../components/QueueNav'
+import { updateResume, useSong } from '../services/practiceStore'
+import { stripTabExtension } from '../../../shared/fileType'
+import { DrawingLayer, DrawingToolbar, type DrawingTool } from './DrawingLayer'
+import { SongPanel, SongPanelButton } from './SongPanel'
+import type { TabViewerProps } from './viewerProps'
 
 /** Below this width the header tools move into the bottom sheet. Matches main.css. */
 const COMPACT_WIDTH = 1024
@@ -39,28 +49,6 @@ const COMPACT_WIDTH = 1024
 const SHORT_HEIGHT = 480
 /** iOS Safari shows a blank page for canvases above about 16.7 million pixels. */
 const MAX_CANVAS_PIXELS = 16_000_000
-
-interface PdfViewerProps {
-  url: string
-  name: string
-  tab?: { id: string; name: string; attributes?: { tempo?: number; [key: string]: unknown } } | null
-  initialSecondsPlayed?: number
-  onClose: (elapsedSeconds?: number) => void
-}
-
-function formatSessionTimer(seconds: number): string {
-  const mins = Math.floor(seconds / 60)
-  const secs = seconds % 60
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
-}
-
-function formatTotalTime(totalSeconds: number): string {
-  if (totalSeconds < 60) return `${totalSeconds}s`
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  if (hours > 0) return `${hours}h ${minutes}m`
-  return `${minutes}m`
-}
 
 type LayoutMode = 'double' | 'single' | 'scroll'
 type ColorMode = 'default' | 'dark' | 'sepia'
@@ -74,7 +62,8 @@ interface PdfPageProps {
   containerWidth: number
   layout: LayoutMode
   colorMode: ColorMode
-  onRenderSuccess?: (pageNumber: number, width: number, height: number) => void
+  /** Drawn on top of the page. */
+  children?: React.ReactNode
 }
 
 const PdfPage: React.FC<PdfPageProps> = ({
@@ -86,7 +75,7 @@ const PdfPage: React.FC<PdfPageProps> = ({
   containerWidth,
   layout,
   colorMode,
-  onRenderSuccess
+  children
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [loading, setLoading] = useState(true)
@@ -217,7 +206,6 @@ const PdfPage: React.FC<PdfPageProps> = ({
 
         if (isMounted) {
           setLoading(false)
-          onRenderSuccess?.(pageNumber, displayWidth, displayHeight)
         }
       } catch (err: unknown) {
         if (
@@ -243,21 +231,12 @@ const PdfPage: React.FC<PdfPageProps> = ({
         }
       }
     }
-  }, [
-    pdf,
-    pageNumber,
-    zoom,
-    rotation,
-    containerHeight,
-    containerWidth,
-    layout,
-    onRenderSuccess,
-    shouldDraw
-  ])
+  }, [pdf, pageNumber, zoom, rotation, containerHeight, containerWidth, layout, shouldDraw])
 
   return (
     <div
       ref={cardRef}
+      data-page={pageNumber}
       className={`pdf-page-card ${colorMode}`}
       style={{
         width: pageDimensions ? `${pageDimensions.width}px` : 'auto',
@@ -275,36 +254,33 @@ const PdfPage: React.FC<PdfPageProps> = ({
         </div>
       )}
       <canvas ref={canvasRef} className={`pdf-page-canvas ${loading ? 'rendering' : 'rendered'}`} />
+      {children}
       <div className="pdf-page-badge">Page {pageNumber}</div>
     </div>
   )
 }
 
-export const PdfViewer: React.FC<PdfViewerProps> = ({
-  url,
+/** A spot in the document: the page, and how far down it, from 0 to 1. */
+interface Place {
+  page: number
+  y: number
+}
+
+const pageCard = (body: HTMLElement, page: number): HTMLElement | null =>
+  body.querySelector(`[data-page="${page}"]`)
+
+export const PdfViewer: React.FC<TabViewerProps> = ({
+  data,
   name,
   tab,
-  initialSecondsPlayed = 0,
+  resume,
+  section,
   onClose
 }) => {
   const closing = useIsClosing()
 
   // Prevent mobile & desktop screen from sleeping / dimming while reading PDF
   useWakeLock(true)
-
-  const sessionSecondsRef = useRef<number>(0)
-  const [sessionSeconds, setSessionSeconds] = useState<number>(0)
-
-  // Live session timer (only counts when app is active & visible)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (!document.hidden) {
-        sessionSecondsRef.current += 1
-        setSessionSeconds(sessionSecondsRef.current)
-      }
-    }, 1000)
-    return () => clearInterval(interval)
-  }, [])
 
   const [pdf, setPdf] = useState<pdfjsLib.PDFDocumentProxy | null>(null)
   const [numPages, setNumPages] = useState<number>(0)
@@ -343,7 +319,11 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
     return isNarrow ? 'single' : 'double'
   })
 
-  const [currentPage, setCurrentPageState] = useState<number>(1)
+  const [firstPlace] = useState<Place>(() => ({
+    page: section?.page ?? resume?.page ?? 1,
+    y: section ? (section.y ?? 0) : (resume?.scroll ?? 0)
+  }))
+  const [currentPage, setCurrentPageState] = useState<number>(firstPlace.page)
   // Which way the last page turn went, so the new page can enter from that side
   const [turn, setTurn] = useState<'next' | 'prev' | null>(null)
   const setCurrentPage = useCallback((update: number | ((prev: number) => number)) => {
@@ -353,7 +333,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
       return next
     })
   }, [])
-  const [zoom, setZoom] = useState<number>(1.0)
+  const [zoom, setZoom] = useState<number>(resume?.zoom ?? 1.0)
   const [rotation, setRotation] = useState<number>(0)
 
   // Color Mode (Stage / Night Theme) with persistent preference
@@ -431,12 +411,120 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
     return () => window.removeEventListener('resize', updateSize)
   }, [])
 
-  // Ensure scrolling starts from the top on page change
+  const [overlay, setOverlay] = useState<HTMLDivElement | null>(null)
+  const [isPanelOpen, setIsPanelOpen] = useState(false)
+  const [drawingTool, setDrawingTool] = useState<DrawingTool | null>(null)
+  const song = useSong(tab.id)
+  const autoScroll = useAutoScroll(viewerBodyRef, tab.id, song?.scrollSpeed)
+
+  /** The spot to keep in view while pages around it still get their size. */
+  const pendingPlace = useRef<Place | null>(firstPlace)
+  const placeRef = useRef<Place>(firstPlace)
+
+  const showPlace = useCallback((): void => {
+    const body = viewerBodyRef.current
+    const place = pendingPlace.current
+    const card = body && place && pageCard(body, place.page)
+    if (!card) return
+    const top = card.getBoundingClientRect().top - body.getBoundingClientRect().top
+    body.scrollTop += top + place.y * card.offsetHeight - 24
+  }, [])
+
+  // Page sizes arrive one by one and move everything below them
   useEffect(() => {
-    if (viewerBodyRef.current) {
-      viewerBodyRef.current.scrollTo({ top: 0, behavior: 'instant' })
+    const body = viewerBodyRef.current
+    if (!body || loading) return
+    const release = (): void => {
+      pendingPlace.current = null
     }
+    const observer = new ResizeObserver(showPlace)
+    body.querySelectorAll('[data-page]').forEach((card) => observer.observe(card))
+    const events = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
+    events.forEach((e) => body.addEventListener(e, release, { passive: true }))
+    return () => {
+      observer.disconnect()
+      events.forEach((e) => body.removeEventListener(e, release))
+    }
+  }, [currentPage, layout, loading, showPlace])
+
+  // Turning a page starts at its top. Switching to scrolling stays on the same page.
+  const shownRef = useRef({ page: firstPlace.page, layout })
+  useEffect(() => {
+    const shown = shownRef.current
+    shownRef.current = { page: currentPage, layout }
+    if (layout === 'scroll') {
+      if (shown.layout === 'scroll') return
+      pendingPlace.current = { page: currentPage, y: 0 }
+      showPlace()
+    } else if (shown.page !== currentPage || shown.layout !== layout) {
+      if (pendingPlace.current?.page === currentPage) return showPlace()
+      pendingPlace.current = null
+      viewerBodyRef.current?.scrollTo({ top: 0, behavior: 'instant' })
+    }
+  }, [currentPage, layout, showPlace])
+
+  const handleScroll = (): void => {
+    const body = viewerBodyRef.current
+    if (!body || loading) return
+    const line = body.getBoundingClientRect().top + 24
+    let page = placeRef.current.page
+    let y = 0
+    for (const card of body.querySelectorAll<HTMLElement>('[data-page]')) {
+      const rect = card.getBoundingClientRect()
+      if (rect.top > line && page !== placeRef.current.page) break
+      if (rect.top <= line || Number(card.dataset.page) === 1 || layout !== 'scroll') {
+        page = Number(card.dataset.page)
+        y = Math.min(1, Math.max(0, (line - rect.top) / Math.max(1, rect.height)))
+        if (layout !== 'scroll') break
+      }
+    }
+    placeRef.current = { page, y }
+    if (layout === 'scroll' && page !== currentPage) setCurrentPageState(page)
+  }
+
+  const goTo = useCallback(
+    (place: Place): void => {
+      const page = layout === 'double' ? place.page - ((place.page - 1) % 2) : place.page
+      pendingPlace.current = place
+      placeRef.current = place
+      setCurrentPageState(page)
+      showPlace()
+    },
+    [layout, showPlace]
+  )
+
+  // Remember where the song was left
+  const loadedRef = useRef(false)
+  const zoomRef = useRef(zoom)
+  useEffect(() => {
+    zoomRef.current = zoom
+  }, [zoom])
+  useEffect(() => {
+    if (layout !== 'scroll') placeRef.current = { page: currentPage, y: placeRef.current.y }
   }, [currentPage, layout])
+  const fid = tab.id
+  useEffect(() => {
+    const save = (): void => {
+      if (!loadedRef.current) return
+      const { page, y } = placeRef.current
+      updateResume(fid, { page, scroll: y, zoom: zoomRef.current })
+    }
+    const saveWhenHidden = (): void => {
+      if (document.hidden) save()
+    }
+    document.addEventListener('visibilitychange', saveWhenHidden)
+    return () => {
+      document.removeEventListener('visibilitychange', saveWhenHidden)
+      save()
+    }
+  }, [fid])
+
+  const handleAutoScroll = useCallback((): void => {
+    pendingPlace.current = null
+    // Single pages have nothing to scroll
+    if (!autoScroll.running) setLayout('scroll')
+    autoScroll.toggle()
+  }, [autoScroll, setLayout])
 
   // Auto-enter fullscreen if enabled in settings
   useEffect(() => {
@@ -454,17 +542,17 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
     checkAutoFullscreen()
   }, [])
 
-  // Sync active tab context and stop metronome on open/close
+  // The metronome offers this tab's tempo
   useEffect(() => {
-    useMetronomeStore.getState().stop()
-    if (tab) {
-      useMetronomeStore.getState().setActiveTab(tab.id, tab.name, tab.attributes)
-    }
-    return () => {
+    useMetronomeStore.getState().setActiveTab(tab.id, tab.name, tab.attributes)
+  }, [tab])
+  useEffect(
+    () => () => {
       useMetronomeStore.getState().stop()
       useMetronomeStore.getState().setActiveTab(null, null, null)
-    }
-  }, [tab])
+    },
+    []
+  )
 
   const handleClose = useCallback((): void => {
     if (closing) return // already animating out, don't record the session twice
@@ -472,8 +560,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
       document.exitFullscreen?.().catch(() => {})
     }
     useMetronomeStore.getState().stop()
-    const elapsed = Math.max(1, sessionSecondsRef.current)
-    onClose(elapsed)
+    onClose()
   }, [onClose, closing])
 
   const handleToggleSavedTempoMetronome = useCallback(async (): Promise<void> => {
@@ -503,7 +590,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
       setError(null)
       try {
         loadingTask = pdfjsLib.getDocument({
-          url,
+          data: data.slice(), // pdf.js takes the bytes away with it
           cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.530/cmaps/',
           cMapPacked: true
         })
@@ -512,7 +599,8 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
         if (isMounted) {
           setPdf(loadedPdf)
           setNumPages(loadedPdf.numPages)
-          setCurrentPageState(1)
+          setCurrentPageState((page) => Math.min(page, loadedPdf.numPages))
+          loadedRef.current = true
           setLoading(false)
         }
       } catch (err: unknown) {
@@ -533,7 +621,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
       // Also stops the document's web worker, which otherwise lives until the app is closed
       loadingTask?.destroy().catch(() => {})
     }
-  }, [url])
+  }, [data])
 
   // Page navigation functions
   const canPrev = currentPage > 1
@@ -543,7 +631,9 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
       : currentPage < numPages
 
   const handlePrev = useCallback((): void => {
-    if (layout === 'double') {
+    if (layout === 'scroll') {
+      scrollByScreen(viewerBodyRef.current, -1)
+    } else if (layout === 'double') {
       setCurrentPage((prev) => Math.max(1, prev - 2))
     } else {
       setCurrentPage((prev) => Math.max(1, prev - 1))
@@ -551,7 +641,9 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
   }, [layout, setCurrentPage])
 
   const handleNext = useCallback((): void => {
-    if (layout === 'double') {
+    if (layout === 'scroll') {
+      scrollByScreen(viewerBodyRef.current, 1)
+    } else if (layout === 'double') {
       setCurrentPage((prev) => {
         if (prev + 2 <= numPages) return prev + 2
         if (prev + 1 <= numPages) return prev + 1
@@ -563,17 +655,20 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
   }, [layout, numPages, setCurrentPage])
 
   const handleFirstPage = useCallback((): void => {
-    setCurrentPage(1)
-  }, [setCurrentPage])
+    if (layout === 'scroll') goTo({ page: 1, y: 0 })
+    else setCurrentPage(1)
+  }, [layout, goTo, setCurrentPage])
 
   const handleLastPage = useCallback((): void => {
-    if (layout === 'double') {
+    if (layout === 'scroll') {
+      goTo({ page: numPages, y: 0 })
+    } else if (layout === 'double') {
       const lastOdd = numPages % 2 === 0 ? numPages - 1 : numPages
       setCurrentPage(Math.max(1, lastOdd))
     } else {
       setCurrentPage(numPages)
     }
-  }, [layout, numPages, setCurrentPage])
+  }, [layout, numPages, setCurrentPage, goTo])
 
   const handlePageInputSubmit = (e: React.FormEvent): void => {
     e.preventDefault()
@@ -621,8 +716,17 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
   // Full Keyboard Controls (Left/Right, Space, Esc, Fullscreen, Zoom)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent): void => {
-      // Don't intercept if typing in an input
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return
+      pendingPlace.current = null
+
+      const pedal = pedalStep(e)
+      if (pedal || e.key === ' ') {
+        e.preventDefault()
+        const step = pedal?.step ?? 1
+        // A page larger than the screen is read to its end before it is turned
+        if (!pedal?.sideways && scrollByScreen(viewerBodyRef.current, step)) return
+        if (step > 0) handleNext()
+        else handlePrev()
         return
       }
 
@@ -630,20 +734,19 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
         case 'Escape':
           if (isMobileToolsOpen) {
             setIsMobileToolsOpen(false)
+          } else if (drawingTool) {
+            setDrawingTool(null)
+          } else if (isPanelOpen) {
+            setIsPanelOpen(false)
           } else {
             handleClose()
           }
           break
-        case 'ArrowLeft':
-        case 'PageUp':
         case 'a':
         case 'A':
         case 'h':
           handlePrev()
           break
-        case 'ArrowRight':
-        case 'PageDown':
-        case ' ':
         case 'd':
         case 'D':
         case 'l':
@@ -675,9 +778,17 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
         case 'R':
           handleRotate()
           break
-        case 'm':
-        case 'M':
-          useMetronomeStore.getState().toggleOpen()
+        case 's':
+        case 'S':
+          handleAutoScroll()
+          break
+        case 'p':
+        case 'P':
+          setIsPanelOpen((open) => !open)
+          break
+        case 'e':
+        case 'E':
+          setDrawingTool((tool) => (tool ? null : 'pen'))
           break
         case 'i':
         case 'I':
@@ -695,13 +806,16 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
     handleFirstPage,
     handleLastPage,
     isMobileToolsOpen,
+    isPanelOpen,
+    drawingTool,
+    handleAutoScroll,
     setColorMode,
     setLayout
   ])
 
   // Swipe page turning: the page follows the finger, then turns or springs back.
   // Off while zoomed in, where a sideways drag has to pan the page instead.
-  const canSwipe = layout !== 'scroll' && zoom <= 1
+  const canSwipe = layout !== 'scroll' && zoom <= 1 && !drawingTool
   const stageRef = useRef<HTMLDivElement | null>(null)
 
   const resetStage = (animate: boolean): void => {
@@ -775,11 +889,14 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
     return [currentPage]
   }, [pdf, numPages, layout, currentPage])
 
-  const cleanTitle = name.replace(/\.pdf$/i, '')
+  const cleanTitle = stripTabExtension(name)
 
   return (
     <div
-      ref={viewerContainerRef}
+      ref={(element) => {
+        viewerContainerRef.current = element
+        setOverlay(element)
+      }}
       className={`pdf-viewer-overlay ${colorMode}`}
       data-closing={closing || undefined}
     >
@@ -787,13 +904,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
       <header className="pdf-viewer-header">
         {/* Left Section: Title & Meta */}
         <div className="pdf-header-left">
-          <div
-            className="pdf-timer-badge"
-            title={`Session Practice: ${formatSessionTimer(sessionSeconds)}${initialSecondsPlayed ? ` | Total Playtime: ${formatTotalTime(initialSecondsPlayed + sessionSeconds)}` : ''}`}
-          >
-            <Clock size={12} />
-            <span>{formatSessionTimer(sessionSeconds)}</span>
-          </div>
+          <PracticeTimerBadge totalBefore={tab.attributes?.secondsPlayed} />
           <h2 className="pdf-doc-title" title={cleanTitle}>
             {cleanTitle}
           </h2>
@@ -855,6 +966,10 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
 
         {/* Right Section: Tools & Controls */}
         <div className="pdf-header-right">
+          <QueueNav />
+          {!loading && !error && (
+            <SongPanelButton open={isPanelOpen} onClick={() => setIsPanelOpen((o) => !o)} />
+          )}
           {!loading && !error && (
             <>
               {/* Desktop Full Tool Controls */}
@@ -946,6 +1061,18 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
                     <ZoomIn size={16} />
                   </button>
                 </div>
+
+                <AutoScrollControl scroll={{ ...autoScroll, toggle: handleAutoScroll }} />
+
+                <button
+                  className={`pdf-tool-btn icon-only single-btn ${drawingTool ? 'active' : ''}`}
+                  onClick={() => setDrawingTool((tool) => (tool ? null : 'pen'))}
+                  title="Draw on the page (E)"
+                  aria-label="Draw on the page"
+                  aria-pressed={!!drawingTool}
+                >
+                  <Pencil size={16} />
+                </button>
 
                 {/* Rotation */}
                 <button
@@ -1206,6 +1333,16 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
                   <span>Rotate</span>
                 </button>
                 <button
+                  className="pdf-mobile-action-btn rotate-btn"
+                  onClick={() => {
+                    setDrawingTool('pen')
+                    setIsMobileToolsOpen(false)
+                  }}
+                >
+                  <Pencil size={16} />
+                  <span>Draw</span>
+                </button>
+                <button
                   className="pdf-mobile-action-btn fs-btn"
                   onClick={toggleFullscreen}
                   title="Toggle Fullscreen"
@@ -1223,6 +1360,7 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
       <main
         ref={viewerBodyRef}
         className={`pdf-viewer-body layout-${layout} ${canSwipe ? 'can-swipe' : ''} ${canSwipe && containerSize.height >= SHORT_HEIGHT ? 'no-scroll' : ''}`}
+        onScroll={handleScroll}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -1293,7 +1431,14 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
                   containerWidth={containerSize.width}
                   layout={layout}
                   colorMode={colorMode}
-                />
+                >
+                  <DrawingLayer
+                    fid={tab.id}
+                    page={pageNum}
+                    rotation={rotation}
+                    tool={drawingTool}
+                  />
+                </PdfPage>
               ))}
             </div>
           </div>
@@ -1338,8 +1483,9 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
           ) : (
             <div className="pdf-mobile-scroll-pill">
               <span className="pdf-mobile-scroll-info">
-                {numPages} {numPages === 1 ? 'page' : 'pages'}, scrolling
+                {currentPage} / {numPages}
               </span>
+              <AutoScrollControl scroll={{ ...autoScroll, toggle: handleAutoScroll }} />
             </div>
           )}
 
@@ -1371,6 +1517,27 @@ export const PdfViewer: React.FC<PdfViewerProps> = ({
           </div>
         </footer>
       )}
+
+      {drawingTool && (
+        <DrawingToolbar
+          fid={tab.id}
+          pages={layout === 'double' ? pagesToRender : [currentPage]}
+          tool={drawingTool}
+          onToolChange={setDrawingTool}
+        />
+      )}
+
+      <SongPanel
+        fid={tab.id}
+        open={isPanelOpen}
+        onClose={() => setIsPanelOpen(false)}
+        container={overlay}
+        bpm={metronomeBpm}
+        newSection={{ page: currentPage }}
+        readPlace={() => ({ page: placeRef.current.page, y: placeRef.current.y })}
+        newSectionLabel="Mark this spot"
+        onGoTo={(s) => goTo({ page: s.page ?? 1, y: s.y ?? 0 })}
+      />
     </div>
   )
 }

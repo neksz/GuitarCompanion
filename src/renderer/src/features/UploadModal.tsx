@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { ITabAttributes } from '../../../shared/types'
+import { getFileType } from '../../../shared/fileType'
 import { Icons } from '../components/Icons'
 import { TagInfo, getTagColor, PREDEFINED_TAG_COLORS } from '../utils/tagUtils'
 import { Modal } from '../components/Modal'
@@ -63,10 +64,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     return ''
   }, [fileName])
 
-  const isGpFile = React.useMemo(() => {
-    const ext = fileExtension.toLowerCase()
-    return ext === '.gp3' || ext === '.gp4' || ext === '.gp5' || ext === '.gpx' || ext === '.gp'
-  }, [fileExtension])
+  const isGpFile = getFileType(fileName) === 'gp'
 
   const [displayName, setDisplayName] = useState('')
 

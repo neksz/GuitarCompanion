@@ -1,6 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react'
 import { ILoginCredentials } from '../../../shared/types'
 import { api } from '../services/api'
+import { practiceStore } from '../services/practiceStore'
+import { playSessionService } from '../services/PlaySessionService'
 
 interface AuthContextType {
   isAuthenticated: boolean
@@ -20,7 +22,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const checkAuth = async (): Promise<void> => {
     try {
       const result = await api.checkAuth()
-      setIsAuthenticated(result)
+      // Without a connection, the tabs kept on this device are still there to practice with
+      const canUseOffline = result === 'offline' && (await api.getFiles()).length > 0
+      setIsAuthenticated(result === 'ok' || canUseOffline)
+      if (result === 'offline' && !canUseOffline) {
+        setError('MEGA could not be reached. Check your connection and reload the app.')
+      }
     } catch (e) {
       console.error(e)
     } finally {
@@ -47,7 +54,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }
 
   const logout = async (): Promise<void> => {
+    await Promise.all([practiceStore.flush(), playSessionService.store.flush()])
     await api.logout()
+    practiceStore.reset()
+    playSessionService.store.reset()
     setIsAuthenticated(false)
   }
 

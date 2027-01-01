@@ -43,12 +43,8 @@ export function setupHandlers(): void {
 
   ipcMain.handle('mega:upload', async (_, { path: tabPath, name, attributes }) => {
     try {
-      console.log('IPC mega:upload received:', { tabPath, name, attributes })
-      if (typeof tabPath !== 'string') {
-        console.error('IPC mega:upload ERROR: path is not a string!', typeof tabPath, tabPath)
-      }
-      await megaService.uploadFile(tabPath, name, attributes || {})
-      return { success: true }
+      const id = await megaService.uploadFile(tabPath, name, attributes || {})
+      return { success: true, id }
     } catch (e: unknown) {
       console.error('IPC mega:upload Exception:', e)
       const msg = e instanceof Error ? e.message : String(e)
@@ -56,45 +52,55 @@ export function setupHandlers(): void {
     }
   })
 
-  ipcMain.handle('mega:open', async (_, { nodeId, name }) => {
+  ipcMain.handle('mega:uploadData', async (_, { name, data, attributes }) => {
+    try {
+      const id = await megaService.uploadData(name, data, attributes || {})
+      return { success: true, id }
+    } catch (e: unknown) {
+      console.error('Upload error:', e)
+      return { success: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  })
+
+  ipcMain.handle('mega:read', async (_, { nodeId }) => {
+    try {
+      return { success: true, data: await megaService.readFile(nodeId) }
+    } catch (e: unknown) {
+      console.error('Read error:', e)
+      return { success: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  })
+
+  ipcMain.handle('mega:readDoc', async (_, { name }) => {
+    try {
+      return { success: true, docs: await megaService.readDoc(name) }
+    } catch (e: unknown) {
+      console.error(`Could not read ${name}:`, e)
+      return { success: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  })
+
+  ipcMain.handle('mega:writeDoc', async (_, { name, data, replaces }) => {
+    try {
+      return { success: true, id: await megaService.writeDoc(name, data, replaces) }
+    } catch (e: unknown) {
+      console.error(`Could not save ${name}:`, e)
+      return { success: false, error: e instanceof Error ? e.message : String(e) }
+    }
+  })
+
+  // For files the app has no viewer for
+  ipcMain.handle('mega:openExternally', async (_, { nodeId, name }) => {
     try {
       const cacheDir = path.join(app.getPath('userData'), 'cache')
-      if (!fs.existsSync(cacheDir)) {
-        fs.mkdirSync(cacheDir)
-      }
-
-      const destPath = path.join(cacheDir, name)
+      fs.mkdirSync(cacheDir, { recursive: true })
+      const destPath = path.join(cacheDir, path.basename(name))
       await megaService.downloadFile(nodeId, destPath)
-
-      // For PDFs, return file data as base64 for in-app viewing
-      const isPdf = name.toLowerCase().endsWith('.pdf')
-      if (isPdf) {
-        const fileData = fs.readFileSync(destPath)
-        const base64 = fileData.toString('base64')
-        return { success: true, data: base64, mimeType: 'application/pdf' }
-      }
-
-      // For Guitar Pro files, return file data as base64 for in-app viewing
-      const lower = name.toLowerCase()
-      const isGuitarPro =
-        lower.endsWith('.gp3') ||
-        lower.endsWith('.gp4') ||
-        lower.endsWith('.gp5') ||
-        lower.endsWith('.gpx') ||
-        lower.endsWith('.gp')
-      if (isGuitarPro) {
-        const fileData = fs.readFileSync(destPath)
-        const base64 = fileData.toString('base64')
-        return { success: true, data: base64, mimeType: 'application/x-guitar-pro' }
-      }
-
-      // For non-PDF/GP files, open externally as before
-      await shell.openPath(destPath)
-      return { success: true }
+      const error = await shell.openPath(destPath)
+      return error ? { success: false, error } : { success: true }
     } catch (e: unknown) {
       console.error('Open error:', e)
-      const msg = e instanceof Error ? e.message : String(e)
-      return { success: false, error: msg }
+      return { success: false, error: e instanceof Error ? e.message : String(e) }
     }
   })
 
@@ -169,21 +175,6 @@ export function setupHandlers(): void {
   ipcMain.handle('mega:saveSettings', async (_, { settings }) => {
     try {
       await megaService.saveSettings(settings)
-      return { success: true }
-    } catch (e: unknown) {
-      console.error(e)
-      const msg = e instanceof Error ? e.message : String(e)
-      return { success: false, error: msg }
-    }
-  })
-
-  ipcMain.handle('mega:getPlaySessions', async () => {
-    return megaService.getPlaySessions()
-  })
-
-  ipcMain.handle('mega:savePlaySessions', async (_, { sessions }) => {
-    try {
-      await megaService.savePlaySessions(sessions)
       return { success: true }
     } catch (e: unknown) {
       console.error(e)

@@ -54,15 +54,21 @@ export interface IPlaySession {
   fid: string // MEGA file id
   fn: string // File name / display name
   dur: number // Duration in seconds
+  /** Set when the entry was removed. Kept so that other devices remove it as well. */
+  del?: boolean
 }
 
-export interface IPlaySessionLog {
-  version: number
-  sessions: IPlaySession[]
+/** One stored copy of an app document. */
+export interface IStoredDoc {
+  id: string
+  data: unknown
 }
+
+/** "offline": there is a saved session, but MEGA can't be reached right now. */
+export type AuthStatus = 'ok' | 'offline' | 'signed-out'
 
 export interface IGlobalApi {
-  checkAuth: () => Promise<boolean>
+  checkAuth: () => Promise<AuthStatus>
   login: (creds: ILoginCredentials) => Promise<{ success: boolean; error?: string }>
   logout: () => Promise<void>
   getFiles: () => Promise<IGuitarTab[]>
@@ -71,18 +77,27 @@ export interface IGlobalApi {
     filePath: string,
     fileName: string,
     attributes: ITabAttributes
-  ) => Promise<{ success: boolean; error?: string }>
+  ) => Promise<{ success: boolean; id?: string; error?: string }>
+  /** Uploads content that is not a file on disk. */
+  uploadData: (
+    name: string,
+    data: Uint8Array<ArrayBuffer>,
+    attributes: ITabAttributes
+  ) => Promise<{ success: boolean; id?: string; error?: string }>
   deleteFile: (id: string) => Promise<{ success: boolean; error?: string }>
   renameFile: (id: string, newName: string) => Promise<{ success: boolean; error?: string }>
+  /** Changes only the given attributes. */
   updateAttributes: (
     id: string,
     attributes: ITabAttributes
   ) => Promise<{ success: boolean; error?: string }>
   getFilePath: (file: File) => string
-  openFile: (
-    id: string,
-    name: string
-  ) => Promise<{ success: boolean; data?: string; mimeType?: string; error?: string }>
+  /** The file's content, for the app's own viewers. */
+  readFile: (
+    id: string
+  ) => Promise<{ success: boolean; data?: Uint8Array<ArrayBuffer>; error?: string }>
+  /** Hands a file the app has no viewer for to the system. */
+  openExternally: (id: string, name: string) => Promise<{ success: boolean; error?: string }>
   downloadFile: (
     id: string,
     name: string
@@ -98,6 +113,12 @@ export interface IGlobalApi {
     html: string,
     defaultName: string
   ) => Promise<{ success: boolean; canceled?: boolean; error?: string; filePath?: string }>
-  getPlaySessions?: () => Promise<IPlaySession[]>
-  savePlaySessions?: (sessions: IPlaySession[]) => Promise<{ success: boolean; error?: string }>
+  /** All stored copies of an app document. Fails, rather than returning nothing, when unreadable. */
+  readDoc: (name: string) => Promise<{ success: boolean; docs?: IStoredDoc[]; error?: string }>
+  /** Stores a new copy first, then removes the copies in `replaces`. */
+  writeDoc: (
+    name: string,
+    data: unknown,
+    replaces: string[]
+  ) => Promise<{ success: boolean; id?: string; error?: string }>
 }

@@ -1,0 +1,687 @@
+/* ==========================================================================
+   Practice: side panel, text viewer, drawing, fretboard.
+   ========================================================================== */
+
+.btn-small {
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 0;
+  border: none;
+  background: none;
+  color: #a9a9ba;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.link-btn.danger {
+  color: #ff7961;
+}
+
+.chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid #3a3a48;
+  border-radius: 8px;
+  background: transparent;
+  color: #c8c8d4;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.chip.square {
+  width: 32px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.chip.on {
+  border-color: var(--accent);
+  background: rgba(187, 134, 252, 0.18);
+  color: #e3ccff;
+}
+
+/* ---------- Side panel, a sheet on phones ---------- */
+
+@keyframes song-panel-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+
+@keyframes song-panel-out {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.song-panel {
+  position: absolute;
+  top: 56px;
+  right: 0;
+  bottom: 0;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  width: 340px;
+  border-left: 1px solid #2c2c3a;
+  background: #16161f;
+  color: #e6e6ee;
+  box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35);
+  animation: song-panel-in var(--dur-base) var(--ease-out);
+}
+
+.song-panel[data-closing] {
+  animation: song-panel-out var(--dur-exit) var(--ease-in) forwards;
+}
+
+.song-panel-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 0 16px;
+  border-bottom: 1px solid #2c2c3a;
+}
+
+.song-panel-header .sheet-grip {
+  display: none;
+}
+
+.song-panel-tabs {
+  display: flex;
+  gap: 14px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.song-panel-tabs button {
+  padding: 10px 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: #9e9eb0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.song-panel-tabs button.on {
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.song-panel-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.song-panel-body h4 {
+  margin: 12px 0 0;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.song-panel-body h4:first-child {
+  margin-top: 0;
+}
+
+.song-panel-body textarea {
+  resize: vertical;
+}
+
+.panel-hint {
+  margin: 0;
+  color: #a0a0b2;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.section-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.section-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section-item {
+  border-bottom: 1px solid #262632;
+}
+
+.section-item:last-child {
+  border-bottom: none;
+}
+
+.section-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.section-go {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 0;
+  border: none;
+  background: none;
+  color: #e6e6ee;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.section-go > svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.section-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.section-detail {
+  flex-shrink: 0;
+  color: #8e8ea0;
+  font-size: 12px;
+}
+
+.progress-pill {
+  flex-shrink: 0;
+  color: #9e9eb0;
+  font-size: 12px;
+}
+
+.progress-pill.progress-slow {
+  color: #ffb74d;
+}
+
+.progress-pill.progress-speed {
+  color: #03dac6;
+}
+
+.progress-pill.progress-memorized {
+  color: #81c784;
+}
+
+.section-details {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 14px;
+}
+
+.icon-btn .flipped {
+  transform: rotate(180deg);
+}
+
+.speed-log {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.speed-log-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.speed-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 40px;
+}
+
+.speed-bars span {
+  flex: 0 1 18px;
+  border-radius: 2px 2px 0 0;
+  background: #03dac6;
+}
+
+.link-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.link-row a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: #cfa9ff;
+  font-size: 14px;
+}
+
+.link-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  border: 1px solid #3a3a48;
+  border-radius: 8px;
+}
+
+.stepper button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 34px;
+  border: none;
+  background: none;
+  color: #ddd;
+  cursor: pointer;
+}
+
+.stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.stepper output {
+  min-width: 46px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.mix-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mix-row input[type='range'] {
+  flex: 0 1 90px;
+  min-width: 60px;
+  accent-color: var(--accent);
+}
+
+.mix-name {
+  flex: 1;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Viewer header additions ---------- */
+
+.pdf-timer-badge {
+  cursor: pointer;
+}
+
+.pdf-timer-badge.paused {
+  border-color: #ffb74d;
+  color: #ffb74d;
+}
+
+.queue-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  color: #c5c5d2;
+}
+
+.queue-nav-count {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.scroll-speed {
+  min-width: 20px;
+  color: #c5c5d2;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.gp-speed-label small {
+  margin-left: 6px;
+  color: #a0a0b2;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.pdf-tool-btn.single-btn.active {
+  border-color: var(--accent);
+  background: rgba(187, 134, 252, 0.2);
+  color: var(--accent);
+}
+
+/* ---------- Text tabs ---------- */
+
+.text-viewer-body {
+  flex: 1;
+  overflow: auto;
+  padding: 24px 24px 96px;
+}
+
+.text-viewer-body pre {
+  width: max-content;
+  margin: 0 auto;
+  font-family: 'JetBrains Mono', 'Fira Code', Consolas, Menlo, monospace;
+  line-height: 1.45;
+  tab-size: 8;
+}
+
+.text-viewer.dark .text-viewer-body {
+  background: #0f0f13;
+  color: #e8e8f0;
+}
+
+.text-viewer.default .text-viewer-body {
+  background: #fff;
+  color: #1a1a24;
+}
+
+.text-viewer.sepia .text-viewer-body {
+  background: #f4ecd8;
+  color: #3d3024;
+}
+
+.text-viewer-bar {
+  position: absolute;
+  bottom: max(16px, env(safe-area-inset-bottom, 16px));
+  left: 50%;
+  z-index: 1100;
+  display: flex;
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid #2e2e3e;
+  border-radius: 12px;
+  background: #16161f;
+  transform: translateX(-50%);
+}
+
+/* ---------- Drawing on pages ---------- */
+
+.pdf-page-card {
+  position: relative;
+}
+
+.drawing-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.drawing-layer.pen,
+.drawing-layer.highlight,
+.drawing-layer.erase {
+  pointer-events: auto;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.drawing-layer path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+  stroke-width: 2.5px;
+}
+
+.drawing-layer path.highlight {
+  stroke-width: 15px;
+  stroke-opacity: 0.35;
+}
+
+.drawing-toolbar {
+  position: absolute;
+  bottom: max(20px, env(safe-area-inset-bottom, 20px));
+  left: 50%;
+  z-index: 1150;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  border: 1px solid #2e2e3e;
+  border-radius: 12px;
+  background: #16161f;
+  transform: translateX(-50%);
+}
+
+.drawing-toolbar button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 38px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #ddd;
+  cursor: pointer;
+}
+
+.drawing-toolbar button:disabled {
+  opacity: 0.35;
+}
+
+.drawing-toolbar button.on {
+  background: rgba(187, 134, 252, 0.22);
+  color: #e3ccff;
+}
+
+.drawing-toolbar .swatch {
+  width: 28px;
+}
+
+.drawing-toolbar .swatch span {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+}
+
+.drawing-toolbar .divider {
+  width: 1px;
+  height: 22px;
+  margin: 0 4px;
+  background: #33333f;
+}
+
+/* ---------- Fretboard ---------- */
+
+.fretboard-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+.fretboard {
+  display: block;
+  width: 100%;
+  margin: 0 auto;
+  user-select: none;
+}
+
+.fret-wire {
+  stroke: #4a4a5a;
+  stroke-width: 1.5;
+}
+
+.fret-nut {
+  stroke: #d8d8e0;
+  stroke-width: 4;
+}
+
+.fret-string {
+  stroke: #8a8a9c;
+}
+
+.fretboard text {
+  fill: #a0a0b2;
+  font-size: 12px;
+}
+
+.fret-mark circle {
+  fill: #3b3b4d;
+  stroke: #0f0f13;
+}
+
+.fret-mark text {
+  fill: #fff;
+  font-weight: 600;
+}
+
+.fret-mark.root circle {
+  fill: var(--accent);
+}
+
+.fret-mark.root text {
+  fill: #121212;
+}
+
+.fret-mark.dim {
+  opacity: 0.45;
+}
+
+.fret-mark.good circle {
+  fill: #2e9d4d;
+}
+
+.fret-mark.bad circle {
+  fill: #d84339;
+}
+
+.fret-tap {
+  fill: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+.fret-tap:focus-visible {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+@media (hover: hover) {
+  .fret-tap:hover {
+    fill: rgba(255, 255, 255, 0.07);
+  }
+}
+
+.gp-fretboard {
+  padding: 8px 16px 0;
+}
+
+/* The player stays usable next to the panel */
+@media (min-width: 641px) {
+  .gp-viewer-overlay .song-panel {
+    z-index: 1090;
+    padding-bottom: 78px;
+  }
+
+  .gp-viewer-overlay:has(.gp-fretboard) .song-panel {
+    padding-bottom: 210px;
+  }
+}
+
+@media (max-width: 1024px) {
+  .song-panel {
+    top: 52px;
+  }
+}
+
+@media (max-width: 640px) {
+  .song-panel {
+    top: auto;
+    left: 0;
+    width: auto;
+    height: min(66dvh, 560px);
+    border-top: 1px solid #2c2c3a;
+    border-left: none;
+    border-radius: 16px 16px 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0);
+    animation-name: sheet-in;
+  }
+
+  .song-panel[data-closing] {
+    animation-name: sheet-out;
+  }
+
+  .song-panel-header {
+    padding-top: 14px;
+  }
+
+  .song-panel-header .sheet-grip {
+    display: block;
+  }
+
+  .text-viewer-body {
+    padding: 16px 12px 90px;
+  }
+
+  .text-viewer-body pre {
+    margin: 0;
+  }
+
+  .drawing-toolbar button {
+    width: 30px;
+  }
+
+  .drawing-toolbar .swatch {
+    width: 25px;
+  }
+}

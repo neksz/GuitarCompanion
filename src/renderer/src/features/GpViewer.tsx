@@ -14,7 +14,6 @@ import {
   Moon,
   Flame,
   X,
-  Clock,
   SlidersHorizontal,
   Layers,
   Gauge,
@@ -32,35 +31,22 @@ import { SelectionThumb } from '../components/SelectionThumb'
 import { Loader } from '../components/Loader'
 import { useIsClosing, usePresence } from '../utils/usePresence'
 import { useSheetDrag } from '../utils/useSheetDrag'
+import { isTyping, pedalStep, scrollByScreen } from '../utils/pedals'
+import { PracticeTimerBadge } from '../components/PracticeTimerBadge'
+import { QueueNav } from '../components/QueueNav'
+import { Fretboard, type FretMark } from '../components/Fretboard'
+import { setPracticeBusy } from '../services/practiceTimer'
+import { updateResume } from '../services/practiceStore'
+import { updateTab } from '../services/viewerStore'
+import { stripTabExtension } from '../../../shared/fileType'
+import { DEFAULT_TRAINER, trainerSpeed, type ISpeedTrainer } from '../../../shared/speedTrainer'
+import type { IResumeRecord } from '../../../shared/practice'
+import { GpPracticePage, type CountIn, type TrackMix } from './GpPracticePage'
+import { SongPanel, SongPanelButton } from './SongPanel'
+import type { TabViewerProps } from './viewerProps'
 
 // A separate download, because only the web version's PDF export needs it
 const loadJsPdf = (): Promise<typeof import('jspdf')> => import('jspdf')
-
-interface GpViewerProps {
-  data: ArrayBuffer | Uint8Array | string
-  name: string
-  tab?: {
-    id: string
-    name?: string
-    attributes?: { tempo?: number; [key: string]: unknown }
-  } | null
-  initialSecondsPlayed?: number
-  onClose: (elapsedSeconds?: number) => void
-}
-
-function formatSessionTimer(seconds: number): string {
-  const mins = Math.floor(seconds / 60)
-  const secs = seconds % 60
-  return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`
-}
-
-function formatTotalTime(totalSeconds: number): string {
-  if (totalSeconds < 60) return `${totalSeconds}s`
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  if (hours > 0) return `${hours}h ${minutes}m`
-  return `${minutes}m`
-}
 
 function formatPlaybackTime(millis: number): string {
   const totalSecs = Math.max(0, Math.floor(millis / 1000))
@@ -161,11 +147,70 @@ interface PendingLoopRange {
   label: string
 }
 
-export const GpViewer: React.FC<GpViewerProps> = ({
+interface LoopRange {
+  startTick: number
+  endTick: number
+  label: string
+  /** "Bars 3–8" */
+  bars?: string
+}
+
+interface FileSection {
+  name: string
+  first: alphaTab.model.MasterBar
+  last: alphaTab.model.MasterBar
+}
+
+const barsLabel = (first: number, last: number): string =>
+  first === last ? `Bar ${first}` : `Bars ${first}–${last}`
+
+/** The parts named in the file, each reaching to where the next one starts. */
+function readFileSections(score: alphaTab.model.Score): FileSection[] {
+  const sections: FileSection[] = []
+  for (const bar of score.masterBars) {
+    const title = bar.section && (bar.section.text || bar.section.marker)
+    if (title) sections.push({ name: title, first: bar, last: bar })
+    else if (sections.length > 0) sections[sections.length - 1].last = bar
+  }
+  return sections
+}
+
+const readSetting = <T extends string>(key: string, allowed: readonly T[], fallback: T): T => {
+  try {
+    const saved = localStorage.getItem(key) as T | null
+    return saved && allowed.includes(saved) ? saved : fallback
+  } catch {
+    return fallback
+  }
+}
+const writeSetting = (key: string, value: string): void => {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // Storage is blocked. The choice still counts for this tab.
+  }
+}
+
+/** With a count-in before every repeat, the player has to stop after each round. */
+const shouldRepeat = (loop: LoopRange | null, trainer: object | null, countIn: CountIn): boolean =>
+  (loop !== null || trainer !== null) && countIn !== 'repeat'
+
+function applyPitch(
+  api: alphaTab.AlphaTabApi,
+  semitones: number,
+  onChange: (semitones: number) => void
+): void {
+  const tracks = api.score?.tracks.filter((t) => !t.staves.some((s) => s.isPercussion))
+  if (tracks?.length) api.changeTrackTranspositionPitch(tracks, semitones)
+  onChange(semitones)
+}
+
+export const GpViewer: React.FC<TabViewerProps> = ({
   data,
   name,
   tab,
-  initialSecondsPlayed = 0,
+  resume,
+  section,
   onClose
 }) => {
   // Prevent mobile & desktop screen from sleeping / dimming while viewing / playing Guitar Pro score
@@ -176,20 +221,6 @@ export const GpViewer: React.FC<GpViewerProps> = ({
     tabRef.current = tab
   }, [tab])
 
-  const sessionSecondsRef = useRef<number>(0)
-  const [sessionSeconds, setSessionSeconds] = useState<number>(0)
-
-  // Live session timer (only counts when app is active & visible)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      if (!document.hidden) {
-        sessionSecondsRef.current += 1
-        setSessionSeconds(sessionSecondsRef.current)
-      }
-    }, 1000)
-    return () => clearInterval(interval)
-  }, [])
-
   const containerRef = useRef<HTMLDivElement | null>(null)
   const viewerContainerRef = useRef<HTMLDivElement | null>(null)
   const viewerBodyRef = useRef<HTMLElement | null>(null)
@@ -198,8 +229,13 @@ export const GpViewer: React.FC<GpViewerProps> = ({
   const userInteractingUntilRef = useRef<number>(0)
 
   // Section Looping State & Refs
-  const [isLooping, setIsLooping] = useState<boolean>(false)
-  const [loopRangeLabel, setLoopRangeLabel] = useState<string>('')
+  const [loop, setLoop] = useState<LoopRange | null>(null)
+  const isLooping = loop !== null
+  const loopRangeLabel = loop?.label ?? ''
+  const loopRef = useRef<LoopRange | null>(null)
+  useEffect(() => {
+    loopRef.current = loop
+  }, [loop])
   const [showLoopPopup, setShowLoopPopup] = useState<boolean>(false)
   const [loopPopupPosition, setLoopPopupPosition] = useState<{ x: number; y: number }>({
     x: 0,
@@ -271,6 +307,8 @@ export const GpViewer: React.FC<GpViewerProps> = ({
     setCurrentCapo(detectedCapo)
 
     const staff = track.staves[0]
+    setStringPitches(staff.isPercussion ? [] : [...(staff.tuning ?? [])].reverse())
+    setLiveNotes([])
     if (staff.isPercussion) {
       setCurrentTuning('Drums')
     } else if (staff.tuning && staff.tuning.length > 0) {
@@ -291,6 +329,39 @@ export const GpViewer: React.FC<GpViewerProps> = ({
       setCurrentTuning(staff.tuningName || 'Standard (E A D G B E)')
     }
   }, [])
+
+  // Practice tools. They live in the side panel, so the player bar stays small.
+  const [overlay, setOverlay] = useState<HTMLDivElement | null>(null)
+  const [isPanelOpen, setIsPanelOpen] = useState(false)
+  const [fileSections, setFileSections] = useState<FileSection[]>([])
+  const [songBpm, setSongBpm] = useState(0)
+  const [pitch, setPitch] = useState(0)
+  const [mix, setMix] = useState<TrackMix[]>([])
+  const [countIn, setCountInState] = useState<CountIn>(() =>
+    readSetting('gc_gp_count_in', ['off', 'start', 'repeat'], 'off')
+  )
+  const countInRef = useRef(countIn)
+  const [trainer, setTrainerState] = useState<ISpeedTrainer>(() => {
+    try {
+      return { ...DEFAULT_TRAINER, ...JSON.parse(localStorage.getItem('gc_gp_trainer') || '{}') }
+    } catch {
+      return DEFAULT_TRAINER
+    }
+  })
+  const [trainerRepeats, setTrainerRepeats] = useState<number | null>(null)
+  const trainerRef = useRef<{ settings: ISpeedTrainer; repeats: number } | null>(null)
+  const [showFretboard, setShowFretboard] = useState(
+    () => readSetting('gc_gp_fretboard', ['on', 'off'], 'off') === 'on'
+  )
+  const [stringPitches, setStringPitches] = useState<number[]>([])
+  const [liveNotes, setLiveNotes] = useState<FretMark[]>([])
+  /** Set when a round ended that has to start again with a count-in. */
+  const restartRef = useRef(false)
+  const countingInRef = useRef(false)
+  const shownTrackRef = useRef(0)
+  /** Where the song is right now, to reopen it there. Null until it was ready to play. */
+  const placeRef = useRef<Partial<IResumeRecord> | null>(null)
+  const startPlaceRef = useRef({ resume, section })
 
   // Playback state
   const [isPlaying, setIsPlaying] = useState<boolean>(false)
@@ -330,7 +401,8 @@ export const GpViewer: React.FC<GpViewerProps> = ({
   }, [])
 
   // Display state
-  const [zoom, setZoom] = useState<number>(1.0)
+  const [zoom, setZoom] = useState<number>(() => resume?.zoom ?? 1.0)
+  const firstZoomRef = useRef(zoom)
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false)
   const closing = useIsClosing()
   const [isMobileToolsOpen, setIsMobileToolsOpen] = useState<boolean>(false)
@@ -409,7 +481,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
     let container: HTMLDivElement | null = null
     let offscreenApi: alphaTab.AlphaTabApi | null = null
     try {
-      const activeTitle = scoreTitle || name.replace(/\.(gp[345x]?|gp)$/i, '')
+      const activeTitle = scoreTitle || stripTabExtension(name)
       const activeTracks =
         currentAlphaTab.tracks.length > 0
           ? currentAlphaTab.tracks
@@ -877,7 +949,11 @@ export const GpViewer: React.FC<GpViewerProps> = ({
     let animId: number
     const animateScroll = (): void => {
       const scrollContainer = viewerBodyRef.current
-      if (scrollContainer && Date.now() > userInteractingUntilRef.current) {
+      if (
+        scrollContainer &&
+        !countingInRef.current &&
+        Date.now() > userInteractingUntilRef.current
+      ) {
         // Locate the active cursor beat or bar
         const cursor = scrollContainer.querySelector(
           '.at-cursor-beat, .at-cursor-bar'
@@ -1089,7 +1165,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
         settings.core.fontDirectory = './font/'
         settings.core.useWorkers = false
         settings.core.logLevel = alphaTab.LogLevel.Info
-        settings.display.scale = 1.0
+        settings.display.scale = firstZoomRef.current
         settings.display.stretchForce = 1.0
         settings.display.layoutMode = alphaTab.LayoutMode.Page
         settings.display.padding = [24, 20, 28, 40] // [left, top, right, bottom] padding in px
@@ -1115,7 +1191,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
           if (!isMounted) return
           setLoading(false)
 
-          const title = score.title || name.replace(/\.(gp[345x]?|gp)$/i, '')
+          const title = score.title || stripTabExtension(name)
           const artist = score.artist || ''
           setScoreTitle(title)
           setScoreArtist(artist)
@@ -1133,6 +1209,10 @@ export const GpViewer: React.FC<GpViewerProps> = ({
           }))
 
           setTracks(trackOptions)
+          setMix(trackOptions.map((t) => ({ ...t, mute: false, solo: false, volume: 1 })))
+          setFileSections(readFileSections(score))
+          setSongBpm(score.tempo || 0)
+          api.countInVolume = countInRef.current === 'off' ? 0 : 1
           // Apply initial stave flags according to active profile preference
           score.tracks.forEach((t) => {
             t.staves?.forEach((s) => {
@@ -1149,39 +1229,74 @@ export const GpViewer: React.FC<GpViewerProps> = ({
             })
           })
 
-          // Explicitly render the first track and update tuning & capo metadata
-          if (score.tracks.length > 0) {
-            updateTrackMeta(score.tracks[0])
-            api.renderTracks([score.tracks[0]])
+          // Show the instrument used last time, or the first one
+          const firstTrack = startPlaceRef.current.resume?.track ?? 0
+          const shownTrack = score.tracks[firstTrack] ?? score.tracks[0]
+          if (shownTrack) {
+            shownTrackRef.current = shownTrack.index
+            setSelectedTrackIndex(shownTrack.index)
+            updateTrackMeta(shownTrack)
+            api.renderTracks([shownTrack])
           }
 
-          // Auto-save initial tempo from GP score if not already saved in tab metadata
+          // Details the tab does not have yet
           const currentTab = tabRef.current
-          if (currentTab && !currentTab.attributes?.tempo && score.tempo && score.tempo > 0) {
-            const initialTempo = Math.round(score.tempo)
-            const updatedAttrs = {
-              ...(currentTab.attributes || {}),
-              tempo: initialTempo
-            }
-            globalApi
-              .updateAttributes(currentTab.id, updatedAttrs)
-              .then((res) => {
-                if (res?.success) {
-                  window.dispatchEvent(
-                    new CustomEvent('guitar-companion:tempo-saved', {
-                      detail: {
-                        tabId: currentTab.id,
-                        tempo: initialTempo,
-                        attributes: updatedAttrs
-                      }
-                    })
-                  )
-                }
-              })
-              .catch((err) => {
-                console.error('[GpViewer] Failed to auto-save initial tempo:', err)
-              })
+          const details: { tempo?: number; artist?: string } = {}
+          if (!currentTab.attributes?.tempo && score.tempo > 0) {
+            details.tempo = Math.round(score.tempo)
           }
+          if (!currentTab.attributes?.artist && score.artist) details.artist = score.artist
+          if (Object.keys(details).length > 0) updateTab(currentTab.id, details)
+        })
+
+        api.playerReady.on(() => {
+          if (!isMounted || placeRef.current) return
+          const { resume: last, section: wanted } = startPlaceRef.current
+          placeRef.current = { ...last, track: shownTrackRef.current }
+          if (last?.speed) {
+            setPlaybackSpeed(last.speed)
+            api.playbackSpeed = last.speed
+          }
+          if (last?.pitch) applyPitch(api, last.pitch, setPitch)
+          if (wanted?.startTick !== undefined && wanted.endTick !== undefined) {
+            startLoopRef.current({
+              startTick: wanted.startTick,
+              endTick: wanted.endTick,
+              label: wanted.name
+            })
+          } else if (last?.loop) startLoopRef.current(last.loop)
+          else if (last?.tick) api.tickPosition = last.tick
+          setTimeout(() => isMounted && alignScrollToCursor(false), 120)
+        })
+
+        api.playerFinished.on(() => {
+          if (!isMounted) return
+          const running = trainerRef.current
+          if (running) {
+            running.repeats++
+            setTrainerRepeats(running.repeats)
+            const speed = trainerSpeed(running.settings, running.repeats) / 100
+            setPlaybackSpeed(speed)
+            api.playbackSpeed = speed
+          }
+          restartRef.current =
+            countInRef.current === 'repeat' && (loopRef.current !== null || running !== null)
+        })
+
+        api.activeBeatsChanged.on((args) => {
+          if (!isMounted) return
+          const notes = args.activeBeats
+            .filter((beat) => beat.voice.bar.staff.track.index === shownTrackRef.current)
+            .flatMap((beat) => beat.notes)
+            .filter((note) => note.isStringed)
+          setLiveNotes(
+            notes.map((note) => ({
+              string: note.string - 1,
+              fret: note.fret,
+              label: String(note.fret),
+              tone: 'root' as const
+            }))
+          )
         })
 
         api.soundFontLoaded.on(() => {
@@ -1191,13 +1306,24 @@ export const GpViewer: React.FC<GpViewerProps> = ({
 
         api.playerStateChanged.on((args) => {
           if (!isMounted) return
-          setIsPlaying(args.state === alphaTab.synth.PlayerState.Playing)
+          const playing = args.state === alphaTab.synth.PlayerState.Playing
+          if (!playing && restartRef.current) {
+            restartRef.current = false
+            countingInRef.current = true
+            api.play()
+            return
+          }
+          setIsPlaying(playing)
+          setPracticeBusy('player', playing)
         })
 
         api.playerPositionChanged.on((args) => {
           if (!isMounted) return
           setCurrentTimeMs(args.currentTime)
           setTotalTimeMs(args.endTime)
+          if (args.originalTempo > 0) setSongBpm(args.originalTempo)
+          if (args.currentTick > 0) countingInRef.current = false
+          if (placeRef.current && !countingInRef.current) placeRef.current.tick = args.currentTick
         })
 
         // Beat interaction for click-to-seek and drag-to-loop
@@ -1282,23 +1408,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
         })
 
         // Load score binary data
-        if (data instanceof ArrayBuffer || data instanceof Uint8Array) {
-          api.load(data)
-        } else if (typeof data === 'string') {
-          if (data.startsWith('blob:') || data.startsWith('http')) {
-            const res = await fetch(data)
-            const arrayBuf = await res.arrayBuffer()
-            api.load(arrayBuf)
-          } else {
-            // Base64 string
-            const binary = atob(data)
-            const bytes = new Uint8Array(binary.length)
-            for (let i = 0; i < binary.length; i++) {
-              bytes[i] = binary.charCodeAt(i)
-            }
-            api.load(bytes)
-          }
-        }
+        api.load(data)
       } catch (err: unknown) {
         console.error('[GpViewer] Init error:', err)
         if (isMounted) {
@@ -1331,6 +1441,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
   const handleSelectTrack = useCallback(
     (index: number) => {
       setSelectedTrackIndex(index)
+      shownTrackRef.current = index
       const api = apiRef.current
       if (api && api.score && api.score.tracks[index]) {
         const track = api.score.tracks[index]
@@ -1345,8 +1456,9 @@ export const GpViewer: React.FC<GpViewerProps> = ({
   const handlePlayPause = useCallback(() => {
     const api = apiRef.current
     if (!api) return
+    countingInRef.current = !isPlaying && countInRef.current !== 'off'
     api.playPause()
-  }, [])
+  }, [isPlaying])
 
   const handleStop = useCallback(() => {
     const api = apiRef.current
@@ -1359,6 +1471,9 @@ export const GpViewer: React.FC<GpViewerProps> = ({
   }, [])
 
   const handleSpeedChange = useCallback((newSpeed: number) => {
+    // Choosing a speed by hand takes over from the trainer
+    trainerRef.current = null
+    setTrainerRepeats(null)
     const speed = Math.max(0.25, Math.min(2.0, Number(newSpeed.toFixed(2))))
     setPlaybackSpeed(speed)
     const api = apiRef.current
@@ -1367,33 +1482,163 @@ export const GpViewer: React.FC<GpViewerProps> = ({
     }
   }, [])
 
+  // The overall volume leaves the metronome alone, so it is part of every instrument's volume
+  useEffect(() => {
+    const api = apiRef.current
+    if (!api?.score) return
+    for (const track of mix) {
+      const target = api.score.tracks[track.index]
+      if (target) api.changeTrackVolume([target], (isMuted ? 0 : volume) * track.volume)
+    }
+  }, [mix, volume, isMuted])
+
   const handleVolumeChange = useCallback((newVol: number) => {
     setVolume(newVol)
     volumeRef.current = newVol
-    const muted = newVol === 0
-    setIsMuted(muted)
-    isMutedRef.current = muted
-
-    const api = apiRef.current
-    if (api && api.score) {
-      api.changeTrackVolume(api.score.tracks, newVol)
-    }
+    setIsMuted(newVol === 0)
+    isMutedRef.current = newVol === 0
   }, [])
 
   const handleToggleMute = useCallback(() => {
-    const api = apiRef.current
-    if (!api || !api.score) return
-    if (isMuted) {
-      const restored = volume > 0 ? volume : 0.8
-      setIsMuted(false)
-      isMutedRef.current = false
-      api.changeTrackVolume(api.score.tracks, restored)
-    } else {
-      setIsMuted(true)
-      isMutedRef.current = true
-      api.changeTrackVolume(api.score.tracks, 0)
+    if (isMuted && volume === 0) handleVolumeChange(0.8)
+    else {
+      isMutedRef.current = !isMuted
+      setIsMuted(!isMuted)
     }
-  }, [isMuted, volume])
+  }, [isMuted, volume, handleVolumeChange])
+
+  const handleMixChange = useCallback((changed: TrackMix) => {
+    setMix((prev) => prev.map((t) => (t.index === changed.index ? changed : t)))
+    const api = apiRef.current
+    const track = api?.score?.tracks[changed.index]
+    if (!api || !track) return
+    api.changeTrackMute([track], changed.mute)
+    api.changeTrackSolo([track], changed.solo)
+  }, [])
+
+  const handlePitchChange = useCallback((semitones: number) => {
+    if (apiRef.current) applyPitch(apiRef.current, semitones, setPitch)
+  }, [])
+
+  const handleCountInChange = useCallback((value: CountIn) => {
+    countInRef.current = value
+    setCountInState(value)
+    writeSetting('gc_gp_count_in', value)
+    const api = apiRef.current
+    if (!api) return
+    api.countInVolume = value === 'off' ? 0 : 1
+    api.isLooping = shouldRepeat(loopRef.current, trainerRef.current, value)
+  }, [])
+
+  const handleFretboardChange = useCallback((on: boolean) => {
+    setShowFretboard(on)
+    writeSetting('gc_gp_fretboard', on ? 'on' : 'off')
+  }, [])
+
+  const startLoop = useCallback(
+    (range: LoopRange) => {
+      const api = apiRef.current
+      if (!api) return
+      const inLoop = (api.tickCache?.masterBars ?? []).filter(
+        (bar) => bar.end > range.startTick && bar.start < range.endTick
+      )
+      const bars =
+        inLoop.length > 0
+          ? barsLabel(inLoop[0].masterBar.index + 1, inLoop[inLoop.length - 1].masterBar.index + 1)
+          : undefined
+      loopRef.current = range
+      setLoop({ ...range, bars })
+      api.playbackRange = { startTick: range.startTick, endTick: range.endTick }
+      api.isLooping = shouldRepeat(range, trainerRef.current, countInRef.current)
+      setShowLoopPopup(false)
+      setPendingLoopRange(null)
+      setTimeout(() => alignScrollToCursor(true), 60)
+    },
+    [alignScrollToCursor]
+  )
+  const startLoopRef = useRef(startLoop)
+
+  const handleTrainerToggle = useCallback(() => {
+    const api = apiRef.current
+    if (!api) return
+    if (trainerRef.current) {
+      trainerRef.current = null
+      setTrainerRepeats(null)
+      api.isLooping = shouldRepeat(loopRef.current, null, countInRef.current)
+      api.pause()
+      return
+    }
+    trainerRef.current = { settings: trainer, repeats: 0 }
+    setTrainerRepeats(0)
+    const speed = trainerSpeed(trainer, 0) / 100
+    setPlaybackSpeed(speed)
+    api.playbackSpeed = speed
+    api.isLooping = shouldRepeat(loopRef.current, trainerRef.current, countInRef.current)
+    api.tickPosition = loopRef.current?.startTick ?? 0
+    countingInRef.current = countInRef.current !== 'off'
+    api.play()
+  }, [trainer])
+
+  const handleTrainerChange = useCallback((next: ISpeedTrainer) => {
+    setTrainerState(next)
+    writeSetting('gc_gp_trainer', JSON.stringify(next))
+  }, [])
+
+  const playFileSection = (target: FileSection): void => {
+    const cache = apiRef.current?.tickCache
+    if (!cache) return
+    startLoop({
+      startTick: cache.getMasterBarStart(target.first),
+      // One tick less, so the next bar is not part of it
+      endTick: cache.getMasterBar(target.last).end - 1,
+      label: target.name
+    })
+  }
+
+  const stepBar = useCallback(
+    (step: 1 | -1) => {
+      const api = apiRef.current
+      const bars = api?.tickCache?.masterBars
+      if (!api || !bars?.length) return
+      const tick = api.tickPosition
+      const current = Math.max(
+        0,
+        bars.findIndex((bar) => tick >= bar.start && tick < bar.end)
+      )
+      // Going back first returns to the start of this bar, like a music player does
+      const restart = step < 0 && tick - bars[current].start > 960
+      const target = restart ? current : current + step
+      api.tickPosition = bars[Math.max(0, Math.min(bars.length - 1, target))].start
+      setTimeout(() => alignScrollToCursor(true), 60)
+    },
+    [alignScrollToCursor]
+  )
+
+  // Remember where the song was left
+  useEffect(() => {
+    if (!placeRef.current) return
+    Object.assign(placeRef.current, {
+      track: selectedTrackIndex,
+      speed: playbackSpeed,
+      zoom,
+      pitch,
+      loop
+    })
+  }, [selectedTrackIndex, playbackSpeed, zoom, pitch, loop])
+  const fid = tab.id
+  useEffect(() => {
+    const save = (): void => {
+      if (placeRef.current) updateResume(fid, placeRef.current)
+    }
+    const saveWhenHidden = (): void => {
+      if (document.hidden) save()
+    }
+    document.addEventListener('visibilitychange', saveWhenHidden)
+    return () => {
+      document.removeEventListener('visibilitychange', saveWhenHidden)
+      save()
+    }
+  }, [fid])
 
   const seekToBeat = useCallback((beat: alphaTab.model.Beat) => {
     const api = apiRef.current
@@ -1411,8 +1656,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
     api.clearPlaybackRangeHighlight()
     api.playbackRange = null
     api.isLooping = false
-    setIsLooping(false)
-    setLoopRangeLabel('')
+    setLoop(null)
     setShowLoopPopup(false)
     setPendingLoopRange(null)
   }, [])
@@ -1425,11 +1669,14 @@ export const GpViewer: React.FC<GpViewerProps> = ({
     const api = apiRef.current
     if (!api || !pendingLoopRange) return
     api.applyPlaybackRangeFromHighlight()
-    api.isLooping = true
-    setIsLooping(true)
-    setLoopRangeLabel(pendingLoopRange.label)
-    setShowLoopPopup(false)
-  }, [pendingLoopRange])
+    const range = api.playbackRange
+    if (!range) return
+    startLoop({
+      startTick: range.startTick,
+      endTick: range.endTick,
+      label: pendingLoopRange.label
+    })
+  }, [pendingLoopRange, startLoop])
 
   const handleCancelLoopPopup = useCallback(() => {
     const api = apiRef.current
@@ -1447,8 +1694,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
       api.isLooping = false
       api.clearPlaybackRangeHighlight()
     }
-    setIsLooping(false)
-    setLoopRangeLabel('')
+    setLoop(null)
     setShowLoopPopup(false)
     setPendingLoopRange(null)
   }, [])
@@ -1465,8 +1711,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
       api.clearPlaybackRangeHighlight()
       api.playbackRange = null
       api.isLooping = false
-      setIsLooping(false)
-      setLoopRangeLabel('')
+      setLoop(null)
       setShowLoopPopup(false)
       setPendingLoopRange(null)
 
@@ -1593,14 +1838,22 @@ export const GpViewer: React.FC<GpViewerProps> = ({
       }
     }
     useMetronomeStore.getState().stop()
-    const elapsed = Math.max(1, sessionSecondsRef.current)
-    onClose(elapsed)
+    onClose()
   }, [onClose, closing])
 
   // Keyboard Shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent): void => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+      if (isTyping(e) || e.ctrlKey || e.metaKey || e.altKey) return
+
+      const pedal = pedalStep(e)
+      if (pedal) {
+        e.preventDefault()
+        if (pedal.sideways) stepBar(pedal.step)
+        else {
+          userInteractingUntilRef.current = Date.now() + 2000
+          scrollByScreen(viewerBodyRef.current, pedal.step, 0.6)
+        }
         return
       }
 
@@ -1612,6 +1865,8 @@ export const GpViewer: React.FC<GpViewerProps> = ({
             handleCancelLoopPopup()
           } else if (isMobileToolsOpen) {
             setIsMobileToolsOpen(false)
+          } else if (isPanelOpen) {
+            setIsPanelOpen(false)
           } else {
             handleClose()
           }
@@ -1663,6 +1918,14 @@ export const GpViewer: React.FC<GpViewerProps> = ({
         case 'M':
           toggleMetronome()
           break
+        case 'p':
+        case 'P':
+          setIsPanelOpen((open) => !open)
+          break
+        case 'b':
+        case 'B':
+          handleFretboardChange(!showFretboard)
+          break
       }
     }
 
@@ -1688,7 +1951,11 @@ export const GpViewer: React.FC<GpViewerProps> = ({
     handleCancelLoopPopup,
     handleClearLoop,
     toggleMetronome,
-    showExportModal
+    showExportModal,
+    isPanelOpen,
+    showFretboard,
+    handleFretboardChange,
+    stepBar
   ])
 
   // Mobile Long-Press for Loop Selection
@@ -1831,12 +2098,16 @@ export const GpViewer: React.FC<GpViewerProps> = ({
     }
   }, [])
 
-  const cleanTitle = scoreTitle || name.replace(/\.(gp[345x]?|gp)$/i, '')
+  const cleanTitle = scoreTitle || stripTabExtension(name)
+  const bpmNow = Math.round(songBpm * playbackSpeed)
   const progressRatio = totalTimeMs > 0 ? (currentTimeMs / totalTimeMs) * 100 : 0
 
   return (
     <div
-      ref={viewerContainerRef}
+      ref={(element) => {
+        viewerContainerRef.current = element
+        setOverlay(element)
+      }}
       className={`pdf-viewer-overlay gp-viewer-overlay ${colorMode}`}
       data-closing={closing || undefined}
     >
@@ -1844,17 +2115,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
       <header className="pdf-viewer-header">
         {/* Left Section: Title & Practice Timer */}
         <div className="pdf-header-left">
-          <div
-            className="pdf-timer-badge"
-            title={`Session Practice: ${formatSessionTimer(sessionSeconds)}${
-              initialSecondsPlayed
-                ? ` | Total Playtime: ${formatTotalTime(initialSecondsPlayed + sessionSeconds)}`
-                : ''
-            }`}
-          >
-            <Clock size={12} />
-            <span>{formatSessionTimer(sessionSeconds)}</span>
-          </div>
+          <PracticeTimerBadge totalBefore={tab.attributes?.secondsPlayed} />
           {currentTuning && (
             <div className="gp-meta-pill" title={`Tuning: ${currentTuning}`}>
               <span className="gp-meta-label">Tuning:</span>
@@ -1903,6 +2164,10 @@ export const GpViewer: React.FC<GpViewerProps> = ({
 
         {/* Right Section: Tools & Controls */}
         <div className="pdf-header-right">
+          <QueueNav />
+          {!loading && !error && (
+            <SongPanelButton open={isPanelOpen} onClick={() => setIsPanelOpen((o) => !o)} />
+          )}
           {!loading && !error && (
             <>
               {/* Desktop Full Tool Controls */}
@@ -2112,7 +2377,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
             {/* Playback speed: the player bar has no room for it on phones */}
             <div className="pdf-mobile-tools-section gp-sheet-speed">
               <div className="pdf-mobile-section-label">
-                Playback speed, {Math.round(playbackSpeed * 100)}%
+                Playback speed, {Math.round(playbackSpeed * 100)}%{bpmNow > 0 && ` (${bpmNow} BPM)`}
               </div>
               <div className="pdf-mobile-segmented has-thumb">
                 <SelectionThumb value={playbackSpeed} />
@@ -2344,6 +2609,17 @@ export const GpViewer: React.FC<GpViewerProps> = ({
       {/* Playback Controls Toolbar (Pinned at Bottom) */}
       {!loading && !error && (
         <footer className="gp-player-bar">
+          {showFretboard && stringPitches.length > 0 && (
+            <div className="gp-fretboard">
+              <Fretboard
+                compact
+                tuning={stringPitches}
+                marks={liveNotes}
+                frets={Math.max(15, ...liveNotes.map((n) => n.fret))}
+                label="Notes playing now"
+              />
+            </div>
+          )}
           {/* Progress / Timeline Bar */}
           <div
             className="gp-timeline-container"
@@ -2410,7 +2686,9 @@ export const GpViewer: React.FC<GpViewerProps> = ({
             <div className="gp-player-center">
               <div className="gp-speed-control-wrap">
                 <Gauge size={16} className="gp-speed-icon" />
-                <span className="gp-speed-label">{Math.round(playbackSpeed * 100)}%</span>
+                <span className="gp-speed-label">
+                  {Math.round(playbackSpeed * 100)}%{bpmNow > 0 && <small>{bpmNow} BPM</small>}
+                </span>
                 <input
                   type="range"
                   min="0.5"
@@ -2515,15 +2793,71 @@ export const GpViewer: React.FC<GpViewerProps> = ({
               </button>
               <button
                 className="gp-loop-popup-btn-secondary"
-                onClick={handleCancelLoopPopup}
-                title="Cancel selection"
+                onClick={() => {
+                  handleApplyLoop()
+                  setIsPanelOpen(true)
+                }}
+                title="Loop it and give it a name"
               >
-                Cancel
+                Loop and save
               </button>
             </div>
           </div>
         </>
       )}
+
+      <SongPanel
+        fid={tab.id}
+        open={isPanelOpen}
+        onClose={() => setIsPanelOpen(false)}
+        container={overlay}
+        bpm={bpmNow > 0 ? bpmNow : null}
+        newSection={
+          loop && {
+            startTick: loop.startTick,
+            endTick: loop.endTick,
+            bars: loop.bars
+          }
+        }
+        newSectionLabel="Save this loop"
+        newSectionHint="Drag over some bars (on a phone: hold, then drag) to loop them. Then you can save the loop here."
+        onGoTo={(s) => {
+          if (s.startTick === undefined || s.endTick === undefined) return
+          startLoop({ startTick: s.startTick, endTick: s.endTick, label: s.name })
+        }}
+        fileSections={fileSections.map((s) => ({
+          key: String(s.first.index),
+          name: s.name,
+          detail: barsLabel(s.first.index + 1, s.last.index + 1),
+          onGo: () => playFileSection(s)
+        }))}
+        pages={[
+          {
+            id: 'practice',
+            label: 'Player',
+            content: (
+              <GpPracticePage
+                trainer={trainer}
+                onTrainerChange={handleTrainerChange}
+                trainerRunning={trainerRepeats !== null}
+                trainerRepeats={trainerRepeats ?? 0}
+                onTrainerToggle={handleTrainerToggle}
+                songBpm={songBpm}
+                loopLabel={loop?.label ?? null}
+                countIn={countIn}
+                onCountInChange={handleCountInChange}
+                mix={mix}
+                onMixChange={handleMixChange}
+                pitch={pitch}
+                onPitchChange={handlePitchChange}
+                tuning={currentTuning}
+                fretboard={showFretboard}
+                onFretboardChange={handleFretboardChange}
+              />
+            )
+          }
+        ]}
+      />
 
       {/* PDF Export Modal */}
       {exportModal.mounted && (

@@ -42,15 +42,17 @@ const noop = (): void => {}
 
 const pdf = lazyScreen(async () => (await import('./PdfViewer')).PdfViewer)
 const gp = lazyScreen(async () => (await import('./GpViewer')).GpViewer)
+const text = lazyScreen(async () => (await import('./TextViewer')).TextViewer)
 const statistics = lazyScreen(async () => (await import('./StatisticsPage')).StatisticsPage)
 
 export const PdfViewer = pdf.Screen
 export const GpViewer = gp.Screen
+export const TextViewer = text.Screen
 export const StatisticsPage = statistics.Screen
 
 /** Fetch the other screens while the app is idle, so opening one is instant and works offline. */
 export function preloadScreens(): void {
   window.setTimeout(async () => {
-    for (const screen of [pdf, gp, statistics]) await screen.preload()
+    for (const screen of [pdf, gp, text, statistics]) await screen.preload()
   }, 1500)
 }

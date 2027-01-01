@@ -9,6 +9,8 @@ import { FileBrowser } from './features/FileBrowser'
 import { StatisticsPage } from './features/lazyScreens'
 import { SettingsModal } from './features/SettingsModal'
 import { MetronomeModal } from './features/MetronomeModal'
+import { TabViewerHost } from './features/TabViewerHost'
+import { useViewerStore } from './services/viewerStore'
 import { useMetronomeStore } from './utils/useMetronomeStore'
 
 import './assets/main.css' // Assume we might want global styles or use inline
@@ -33,7 +35,8 @@ const MainLayout: React.FC = () => {
       }
 
       if (e.key.toLowerCase() === 'm' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        if (!isSettingsOpen) {
+        // Guitar Pro tabs have a metronome of their own on this key
+        if (!isSettingsOpen && useViewerStore.getState().active?.kind !== 'gp') {
           e.preventDefault()
           useMetronomeStore.getState().toggleOpen()
         }
@@ -105,6 +108,8 @@ const MainLayout: React.FC = () => {
         setActiveTab={setActiveCategory}
         onMetronome={() => useMetronomeStore.getState().open()}
       />
+
+      <TabViewerHost />
 
       <Presence>
         {isSettingsOpen && (

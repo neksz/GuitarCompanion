@@ -1,13 +1,19 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
-import { ILoginCredentials, ITabAttributes, ISettings, IPlaySession } from '../shared/types'
+import {
+  AuthStatus,
+  ILoginCredentials,
+  ITabAttributes,
+  ISettings,
+  IStoredDoc
+} from '../shared/types'
 
 // Custom APIs for renderer
 const api = {
   login: (creds: ILoginCredentials): Promise<{ success: boolean; error?: string }> =>
     ipcRenderer.invoke('auth:login', creds),
   logout: (): Promise<boolean> => ipcRenderer.invoke('auth:logout'),
-  checkAuth: (): Promise<boolean> => ipcRenderer.invoke('auth:check'),
+  checkAuth: (): Promise<AuthStatus> => ipcRenderer.invoke('auth:check'),
   getFiles: (): Promise<unknown> => ipcRenderer.invoke('mega:files'),
   uploadFile: (
     _file: File,
@@ -16,11 +22,16 @@ const api = {
     attributes?: ITabAttributes
   ): Promise<{ success: boolean; error?: string }> =>
     ipcRenderer.invoke('mega:upload', { path, name, attributes }),
-  openFile: (
-    nodeId: string,
-    name: string
-  ): Promise<{ success: boolean; data?: string; mimeType?: string; error?: string }> =>
-    ipcRenderer.invoke('mega:open', { nodeId, name }),
+  uploadData: (
+    name: string,
+    data: Uint8Array,
+    attributes: ITabAttributes
+  ): Promise<{ success: boolean; id?: string; error?: string }> =>
+    ipcRenderer.invoke('mega:uploadData', { name, data, attributes }),
+  readFile: (nodeId: string): Promise<{ success: boolean; data?: Uint8Array; error?: string }> =>
+    ipcRenderer.invoke('mega:read', { nodeId }),
+  openExternally: (nodeId: string, name: string): Promise<{ success: boolean; error?: string }> =>
+    ipcRenderer.invoke('mega:openExternally', { nodeId, name }),
   downloadFile: (
     nodeId: string,
     name: string
@@ -46,9 +57,14 @@ const api = {
     defaultName: string
   ): Promise<{ success: boolean; canceled?: boolean; error?: string; filePath?: string }> =>
     ipcRenderer.invoke('pdf:savePdfFromHtml', { html, defaultName }),
-  getPlaySessions: (): Promise<IPlaySession[]> => ipcRenderer.invoke('mega:getPlaySessions'),
-  savePlaySessions: (sessions: IPlaySession[]): Promise<{ success: boolean; error?: string }> =>
-    ipcRenderer.invoke('mega:savePlaySessions', { sessions })
+  readDoc: (name: string): Promise<{ success: boolean; docs?: IStoredDoc[]; error?: string }> =>
+    ipcRenderer.invoke('mega:readDoc', { name }),
+  writeDoc: (
+    name: string,
+    data: unknown,
+    replaces: string[]
+  ): Promise<{ success: boolean; id?: string; error?: string }> =>
+    ipcRenderer.invoke('mega:writeDoc', { name, data, replaces })
 }
 
 // Use `contextBridge` APIs to expose Electron APIs to

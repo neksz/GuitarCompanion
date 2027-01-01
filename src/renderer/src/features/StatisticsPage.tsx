@@ -1,4 +1,4 @@
-import React, { Suspense, useRef, useEffect, useState, useMemo } from 'react'
+import React, { useEffect, useState, useMemo } from 'react'
 import {
   BarChart,
   Bar,
@@ -27,14 +27,11 @@ import {
   IOverallStats,
   ISongLeaderboardEntry
 } from '../services/PlaySessionService'
-import { IPlaySession, IGuitarTab } from '../../../shared/types'
+import { IPlaySession } from '../../../shared/types'
 import { api } from '../services/api'
-import { openTabFile } from '../services/tabOpening'
-import { GpViewer, PdfViewer } from './lazyScreens'
-import { useMetronomeStore } from '../utils/useMetronomeStore'
-import { releaseBlobUrl } from '../utils/blobUrl'
-import { Presence } from '../components/Presence'
-import { FillingLine, ScreenPending } from '../components/Loader'
+import { LIBRARY_CHANGED } from '../services/connection'
+import { openTab, useViewerStore } from '../services/viewerStore'
+import { FillingLine } from '../components/Loader'
 import { SelectionThumb } from '../components/SelectionThumb'
 import styles from './StatisticsPage.module.css'
 
@@ -52,21 +49,6 @@ const formatSeconds = (sec: number): string => {
     return `${hours}h ${remainingMins > 0 ? `${remainingMins}m` : ''}`
   }
   return `${minutes}m`
-}
-
-const getFileType = (filename: string): 'pdf' | 'gp' | 'txt' | 'other' => {
-  const lower = filename.toLowerCase()
-  if (lower.endsWith('.pdf')) return 'pdf'
-  if (
-    lower.endsWith('.gp3') ||
-    lower.endsWith('.gp4') ||
-    lower.endsWith('.gp5') ||
-    lower.endsWith('.gpx') ||
-    lower.endsWith('.gp')
-  )
-    return 'gp'
-  if (lower.endsWith('.txt')) return 'txt'
-  return 'other'
 }
 
 interface CustomTooltipProps {
@@ -109,14 +91,7 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [granularity, setGranularity] = useState<Granularity>('day')
-  const [openingTabId, setOpeningTabId] = useState<string | null>(null)
-  const playSaved = useRef<Promise<void>>(Promise.resolve())
-  const [pdfViewerUrl, setPdfViewerUrl] = useState<string | null>(null)
-  const [pdfViewerName, setPdfViewerName] = useState<string>('')
-  const [pdfViewerTab, setPdfViewerTab] = useState<IGuitarTab | null>(null)
-  const [gpViewerData, setGpViewerData] = useState<ArrayBuffer | Uint8Array | string | null>(null)
-  const [gpViewerName, setGpViewerName] = useState<string>('')
-  const [gpViewerTab, setGpViewerTab] = useState<IGuitarTab | null>(null)
+  const openingTabId = useViewerStore((s) => s.openingId)
 
   const loadData = async (forceRefresh = true): Promise<void> => {
     if (forceRefresh) setRefreshing(true)
@@ -138,48 +113,16 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
     loadData(true)
   }, [])
 
-  // Listen for tempo updates from MetronomeModal / GpViewer
+  // A tab opened from here was closed, or sessions arrived from another device
   useEffect(() => {
-    const handleTempoSaved = (e: Event): void => {
-      const customEvent = e as CustomEvent<{
-        tabId: string
-        tempo: number
-        attributes?: Record<string, unknown>
-      }>
-      const { tabId, tempo, attributes } = customEvent.detail || {}
-      if (!tabId) return
-
-      setPdfViewerTab((prev) => {
-        if (prev && prev.id === tabId) {
-          return {
-            ...prev,
-            attributes: {
-              ...prev.attributes,
-              ...(attributes || {}),
-              tempo
-            }
-          }
-        }
-        return prev
-      })
-
-      setGpViewerTab((prev) => {
-        if (prev && prev.id === tabId) {
-          return {
-            ...prev,
-            attributes: {
-              ...prev.attributes,
-              ...(attributes || {}),
-              tempo
-            }
-          }
-        }
-        return prev
-      })
+    const reload = (): void =>
+      void playSessionService.getSessions().then((data) => setSessions(data))
+    window.addEventListener(LIBRARY_CHANGED, reload)
+    const unsubscribe = playSessionService.store.subscribe(reload)
+    return () => {
+      window.removeEventListener(LIBRARY_CHANGED, reload)
+      unsubscribe()
     }
-
-    window.addEventListener('guitar-companion:tempo-saved', handleTempoSaved)
-    return () => window.removeEventListener('guitar-companion:tempo-saved', handleTempoSaved)
   }, [])
 
   const overallStats: IOverallStats = useMemo(() => {
@@ -195,10 +138,6 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
   }, [sessions])
 
   const handleOpenTab = async (item: ISongLeaderboardEntry): Promise<void> => {
-    if (openingTabId) return
-    const targetKey = item.fid || item.name
-    setOpeningTabId(targetKey)
-
     try {
       const tabs = await api.getFiles()
       const tab =
@@ -216,117 +155,10 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
         return
       }
 
-      const opened = openTabFile(tab)
-      playSaved.current = opened.saved
-      const result = await opened.file
-
-      // Stop metronome when opening a tab viewer
-      useMetronomeStore.getState().stop()
-
-      if (result?.data && result?.mimeType === 'application/pdf') {
-        let url = result.data
-        if (!url.startsWith('blob:')) {
-          const binary = atob(url)
-          const bytes = new Uint8Array(binary.length)
-          for (let i = 0; i < binary.length; i++) {
-            bytes[i] = binary.charCodeAt(i)
-          }
-          const blob = new Blob([bytes], { type: 'application/pdf' })
-          url = URL.createObjectURL(blob)
-        }
-        setPdfViewerTab(opened.tab)
-        setPdfViewerUrl(url)
-        setPdfViewerName(tab.attributes?.displayName || tab.name)
-      } else if (
-        result?.data &&
-        (result?.mimeType === 'application/x-guitar-pro' || getFileType(tab.name) === 'gp')
-      ) {
-        setGpViewerTab(opened.tab)
-        setGpViewerData(result.data)
-        setGpViewerName(tab.attributes?.displayName || tab.name)
-      } else {
-        // Non-viewer file (e.g. TXT opened externally)
-        await playSessionService.recordSession({
-          fid: tab.id,
-          fn: tab.attributes?.displayName || tab.name,
-          dur: 1
-        })
-        const updatedSessions = await playSessionService.getSessions(false)
-        setSessions([...updatedSessions])
-      }
+      await openTab(tab)
     } catch (err) {
       console.error('[StatisticsPage] Failed to open file:', err)
       alert('Failed to open file')
-    } finally {
-      setOpeningTabId(null)
-    }
-  }
-
-  const handleClosePdfViewer = async (elapsedSeconds?: number): Promise<void> => {
-    useMetronomeStore.getState().stop()
-    const activeTab = pdfViewerTab
-    releaseBlobUrl(pdfViewerUrl)
-    setPdfViewerUrl(null)
-    setPdfViewerName('')
-    setPdfViewerTab(null)
-
-    if (activeTab && elapsedSeconds && elapsedSeconds > 0) {
-      try {
-        await playSaved.current // so this save is the later one
-        const currentSeconds = activeTab.attributes?.secondsPlayed || 0
-        const updatedSeconds = currentSeconds + elapsedSeconds
-
-        await api.updateAttributes(activeTab.id, {
-          ...activeTab.attributes,
-          secondsPlayed: updatedSeconds,
-          lastAccessed: new Date().toISOString()
-        })
-
-        await playSessionService.recordSession({
-          fid: activeTab.id,
-          fn: activeTab.attributes?.displayName || activeTab.name,
-          dur: elapsedSeconds
-        })
-
-        const updatedSessions = await playSessionService.getSessions(false)
-        setSessions([...updatedSessions])
-      } catch (err) {
-        console.error('[StatisticsPage] Failed to save playtime in MEGA:', err)
-      }
-    }
-  }
-
-  const handleCloseGpViewer = async (elapsedSeconds?: number): Promise<void> => {
-    useMetronomeStore.getState().stop()
-    const activeTab = gpViewerTab
-    releaseBlobUrl(gpViewerData)
-    setGpViewerData(null)
-    setGpViewerName('')
-    setGpViewerTab(null)
-
-    if (activeTab && elapsedSeconds && elapsedSeconds > 0) {
-      try {
-        await playSaved.current // so this save is the later one
-        const currentSeconds = activeTab.attributes?.secondsPlayed || 0
-        const updatedSeconds = currentSeconds + elapsedSeconds
-
-        await api.updateAttributes(activeTab.id, {
-          ...activeTab.attributes,
-          secondsPlayed: updatedSeconds,
-          lastAccessed: new Date().toISOString()
-        })
-
-        await playSessionService.recordSession({
-          fid: activeTab.id,
-          fn: activeTab.attributes?.displayName || activeTab.name,
-          dur: elapsedSeconds
-        })
-
-        const updatedSessions = await playSessionService.getSessions(false)
-        setSessions([...updatedSessions])
-      } catch (err) {
-        console.error('[StatisticsPage] Failed to save playtime in MEGA:', err)
-      }
     }
   }
 
@@ -687,34 +519,6 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
       )}
 
       <div className={styles.bottomSpacer} />
-
-      <Presence>
-        {pdfViewerUrl && (
-          <Suspense fallback={<ScreenPending />}>
-            <PdfViewer
-              url={pdfViewerUrl}
-              name={pdfViewerName}
-              tab={pdfViewerTab}
-              initialSecondsPlayed={pdfViewerTab?.attributes?.secondsPlayed || 0}
-              onClose={handleClosePdfViewer}
-            />
-          </Suspense>
-        )}
-      </Presence>
-
-      <Presence>
-        {gpViewerData && (
-          <Suspense fallback={<ScreenPending />}>
-            <GpViewer
-              data={gpViewerData}
-              name={gpViewerName}
-              tab={gpViewerTab}
-              initialSecondsPlayed={gpViewerTab?.attributes?.secondsPlayed || 0}
-              onClose={handleCloseGpViewer}
-            />
-          </Suspense>
-        )}
-      </Presence>
     </div>
   )
 }

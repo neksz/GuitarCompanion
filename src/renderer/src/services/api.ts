@@ -1,6 +1,7 @@
 import { IGlobalApi } from '../../../shared/types'
 import { WebMegaService } from '@renderer/services/WebMegaService'
 import { MockMegaService } from '@renderer/services/MockMegaService'
+import { withOffline } from '@renderer/services/offlineApi'
 
 function createApi(): IGlobalApi {
   const windowApi = (window as unknown as { api?: IGlobalApi }).api
@@ -34,4 +35,4 @@ function createApi(): IGlobalApi {
   return new WebMegaService()
 }
 
-export const api: IGlobalApi = createApi()
+export const api: IGlobalApi = withOffline(createApi())

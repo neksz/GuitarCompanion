@@ -4,8 +4,11 @@ import {
   ITabAttributes,
   IGlobalApi,
   ISettings,
-  IPlaySession
+  IPlaySession,
+  IStoredDoc,
+  AuthStatus
 } from '../../../shared/types'
+import { getFileType } from '../../../shared/fileType'
 
 function createSamplePdfBase64(): string {
   const page1Stream = [
@@ -88,9 +91,9 @@ function createSampleGpBase64(): string {
     '\\staff {score tabs}',
     '\\tuning E4 B3 G3 D3 A2 E2',
     '.',
-    '0.6.8 0.6.8 12.5.8 0.6.8 0.6.8 11.5.8 0.6.8 0.6.8 |',
+    '\\section "Intro" 0.6.8 0.6.8 12.5.8 0.6.8 0.6.8 11.5.8 0.6.8 0.6.8 |',
     '10.5.4 9.5.4 8.5.4 7.5.4 |',
-    '0.6.8 0.6.8 7.5.8 0.6.8 0.6.8 6.5.8 0.6.8 0.6.8 |',
+    '\\section "Verse" 0.6.8 0.6.8 7.5.8 0.6.8 0.6.8 6.5.8 0.6.8 0.6.8 |',
     '5.5.8 0.6.8 4.5.8 0.6.8 3.5.8 0.6.8 2.5.8 0.6.8',
     '\\track "Kirk Hammett - Lead"',
     '\\staff {score tabs}',
@@ -103,6 +106,21 @@ function createSampleGpBase64(): string {
   ].join('\n')
   return btoa(alphaTex)
 }
+
+const SAMPLE_TEXT_TAB = `Polyphia - Playing God
+Tuning: Standard
+
+[Intro]
+${Array.from(
+  { length: 12 },
+  () => `e|-----------------|-----------------|
+B|-------5---8-----|-------7---10----|
+G|-----5---5---7---|-----7---7---9---|
+D|---7-------------|---9-------------|
+A|-7---------------|-9---------------|
+E|-----------------|-----------------|
+`
+).join('\n')}`
 
 const DAY_MS = 86_400_000
 
@@ -346,6 +364,10 @@ export class MockMegaService implements IGlobalApi {
     pdfAlwaysFullscreen: false
   }
   private sessions: IPlaySession[] = createInitialSessions()
+  private uploads = new Map<string, Uint8Array<ArrayBuffer>>()
+  private docs = new Map<string, IStoredDoc>()
+  /** Set through __DEBUG__ to see the app without a connection. */
+  private offline = false
 
   constructor(initialAuthenticated = true) {
     this.authenticated = initialAuthenticated
@@ -353,12 +375,15 @@ export class MockMegaService implements IGlobalApi {
       getMockTabs: () => this.tabs,
       getMockSettings: () => this.settings,
       getMockSessions: () => this.sessions,
+      getMockDoc: (name: string) => this.docs.get(name)?.data,
+      setOffline: (offline: boolean) => (this.offline = offline),
       mockService: this
     }
   }
 
-  async checkAuth(): Promise<boolean> {
-    return this.authenticated
+  async checkAuth(): Promise<AuthStatus> {
+    if (this.offline) return 'offline'
+    return this.authenticated ? 'ok' : 'signed-out'
   }
 
   async login(_creds: ILoginCredentials): Promise<{ success: boolean; error?: string }> {
@@ -380,17 +405,27 @@ export class MockMegaService implements IGlobalApi {
     _filePath: string,
     fileName: string,
     attributes: ITabAttributes
-  ): Promise<{ success: boolean; error?: string }> {
-    const ext = (fileName || '').split('.').pop()?.toLowerCase() || 'other'
-    const type: IGuitarTab['type'] = ext === 'pdf' || ext === 'gp5' || ext === 'txt' ? ext : 'other'
+  ): Promise<{ success: boolean; id?: string; error?: string }> {
+    return this.uploadData(fileName, new Uint8Array(await file.arrayBuffer()), attributes)
+  }
+
+  async uploadData(
+    name: string,
+    data: Uint8Array<ArrayBuffer>,
+    attributes: ITabAttributes
+  ): Promise<{ success: boolean; id?: string; error?: string }> {
+    if (this.offline) return { success: false, error: 'No connection' }
+    const id = `tab-mock-${Date.now()}-${this.uploads.size}`
+    const type = getFileType(name)
+    this.uploads.set(id, data)
     this.tabs.push({
-      id: `tab-mock-${Date.now()}`,
-      name: fileName,
-      size: file?.size || 1024,
-      type,
+      id,
+      name,
+      size: data.length,
+      type: type === 'gp' ? 'gp5' : type,
       attributes: { ...attributes }
     })
-    return { success: true }
+    return { success: true, id }
   }
 
   async deleteFile(id: string): Promise<{ success: boolean; error?: string }> {
@@ -409,6 +444,7 @@ export class MockMegaService implements IGlobalApi {
     id: string,
     attributes: ITabAttributes
   ): Promise<{ success: boolean; error?: string }> {
+    if (this.offline) return { success: false, error: 'No connection' }
     const found = this.tabs.find((t) => t.id === id)
     if (!found) return { success: false, error: 'File not found' }
     found.attributes = { ...found.attributes, ...attributes }
@@ -419,31 +455,21 @@ export class MockMegaService implements IGlobalApi {
     return ''
   }
 
-  async openFile(
-    _id: string,
-    name: string
-  ): Promise<{ success: boolean; data?: string; mimeType?: string; error?: string }> {
-    const lower = (name || '').toLowerCase()
-    if (lower.endsWith('.pdf')) {
-      return {
-        success: true,
-        data: createSamplePdfBase64(),
-        mimeType: 'application/pdf'
-      }
-    }
-    if (
-      lower.endsWith('.gp3') ||
-      lower.endsWith('.gp4') ||
-      lower.endsWith('.gp5') ||
-      lower.endsWith('.gpx') ||
-      lower.endsWith('.gp')
-    ) {
-      return {
-        success: true,
-        data: createSampleGpBase64(),
-        mimeType: 'application/x-guitar-pro'
-      }
-    }
+  async readFile(
+    id: string
+  ): Promise<{ success: boolean; data?: Uint8Array<ArrayBuffer>; error?: string }> {
+    if (this.offline) return { success: false, error: 'No connection' }
+    const uploaded = this.uploads.get(id)
+    if (uploaded) return { success: true, data: uploaded.slice() }
+    const tab = this.tabs.find((t) => t.id === id)
+    if (!tab) return { success: false, error: 'File not found' }
+    const type = getFileType(tab.name)
+    if (type === 'txt') return { success: true, data: new TextEncoder().encode(SAMPLE_TEXT_TAB) }
+    const binary = atob(type === 'pdf' ? createSamplePdfBase64() : createSampleGpBase64())
+    return { success: true, data: Uint8Array.from(binary, (c) => c.charCodeAt(0)) }
+  }
+
+  async openExternally(): Promise<{ success: boolean; error?: string }> {
     return { success: true }
   }
 
@@ -460,12 +486,22 @@ export class MockMegaService implements IGlobalApi {
     return { success: true }
   }
 
-  async getPlaySessions(): Promise<IPlaySession[]> {
-    return [...this.sessions]
+  async readDoc(name: string): Promise<{ success: boolean; docs?: IStoredDoc[]; error?: string }> {
+    if (this.offline) return { success: false, error: 'No connection' }
+    if (!this.docs.has(name) && name === 'play_sessions.json') {
+      this.docs.set(name, { id: 'doc-0', data: { version: 1, sessions: this.sessions } })
+    }
+    const doc = this.docs.get(name)
+    return { success: true, docs: doc ? [structuredClone(doc)] : [] }
   }
 
-  async savePlaySessions(sessions: IPlaySession[]): Promise<{ success: boolean; error?: string }> {
-    this.sessions = [...sessions]
-    return { success: true }
+  async writeDoc(
+    name: string,
+    data: unknown
+  ): Promise<{ success: boolean; id?: string; error?: string }> {
+    if (this.offline) return { success: false, error: 'No connection' }
+    const id = `doc-${Date.now()}`
+    this.docs.set(name, { id, data: structuredClone(data) })
+    return { success: true, id }
   }
 }

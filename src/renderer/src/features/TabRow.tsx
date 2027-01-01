@@ -2,7 +2,7 @@ import React, { memo } from 'react'
 import { IGuitarTab } from '../../../shared/types'
 import { Icons } from '../components/Icons'
 import { FillingLine } from '../components/Loader'
-import { getFileType } from '../utils/fileType'
+import { getFileType } from '../../../shared/fileType'
 import { getTagColor } from '../utils/tagUtils'
 
 const getFileIcon = (filename: string): React.JSX.Element => {

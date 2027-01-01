@@ -1,22 +1,21 @@
-import React, { Suspense, useEffect, useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { IGuitarTab, ITabAttributes } from '../../../shared/types'
 import { UploadModal } from './UploadModal'
 import { ConfirmationModal } from './ConfirmationModal'
-import { GpViewer, PdfViewer, preloadScreens } from './lazyScreens'
+import { preloadScreens } from './lazyScreens'
 import { Icons } from '../components/Icons'
 import { api } from '../services/api'
-import { openTabFile } from '../services/tabOpening'
-import { playSessionService } from '../services/PlaySessionService'
+import { LIBRARY_CHANGED } from '../services/connection'
+import { openTab, useViewerStore } from '../services/viewerStore'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { extractAllTags, getTagColor } from '../utils/tagUtils'
 import { DarkSelect, DarkMultiSelect } from '../components/DarkSelect'
 import { getDarkSelectStyles } from '../components/darkSelectStyles'
 import { TabContextMenu } from '../components/TabContextMenu'
 import { Presence } from '../components/Presence'
-import { ScreenPending, Loader } from '../components/Loader'
+import { Loader } from '../components/Loader'
 import { useListFlip } from '../utils/useListFlip'
-import { getFileType } from '../utils/fileType'
-import { releaseBlobUrl } from '../utils/blobUrl'
+import { getFileType } from '../../../shared/fileType'
 import { TabRow, TabRowActions } from './TabRow'
 
 /** Rows added at a time as the list is scrolled */
@@ -76,14 +75,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   const [editTab, setEditTab] = useState<IGuitarTab | null>(null)
   const [deleteTab, setDeleteTab] = useState<IGuitarTab | null>(null) // State for deletion confirmation
   const [fileTypeFilter, setFileTypeFilter] = useState<'all' | 'pdf' | 'gp' | 'txt'>('all') // File Type Filter
-  const [pdfViewerUrl, setPdfViewerUrl] = useState<string | null>(null)
-  const [pdfViewerName, setPdfViewerName] = useState<string>('')
-  const [pdfViewerTab, setPdfViewerTab] = useState<IGuitarTab | null>(null)
-  const [gpViewerData, setGpViewerData] = useState<ArrayBuffer | Uint8Array | string | null>(null)
-  const [gpViewerName, setGpViewerName] = useState<string>('')
-  const [gpViewerTab, setGpViewerTab] = useState<IGuitarTab | null>(null)
-  const [openingTabId, setOpeningTabId] = useState<string | null>(null)
-  const playSaved = React.useRef<Promise<void>>(Promise.resolve())
+  const openingTabId = useViewerStore((s) => s.openingId)
   const [contextMenu, setContextMenu] = useState<{
     tab: IGuitarTab
     x: number
@@ -144,34 +136,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           return t
         })
       )
-
-      setPdfViewerTab((prev) => {
-        if (prev && prev.id === tabId) {
-          return {
-            ...prev,
-            attributes: {
-              ...prev.attributes,
-              ...(attributes || {}),
-              tempo
-            }
-          }
-        }
-        return prev
-      })
-
-      setGpViewerTab((prev) => {
-        if (prev && prev.id === tabId) {
-          return {
-            ...prev,
-            attributes: {
-              ...prev.attributes,
-              ...(attributes || {}),
-              tempo
-            }
-          }
-        }
-        return prev
-      })
     }
 
     window.addEventListener('guitar-companion:tempo-saved', handleTempoSaved)
@@ -263,46 +227,22 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
   useEffect(() => {
     let isMounted = true
-    let loaded = false
 
     // Auto-load tabs on mount, then apply defaults from settings once tabs are loaded
     const initialize = async (): Promise<void> => {
-      const files = await loadTabs()
-      loaded = files.length > 0
-      if (isMounted) {
-        await applyDefaults()
-        preloadScreens()
-      }
+      await loadTabs()
+      if (!isMounted) return
+      await applyDefaults()
+      preloadScreens()
     }
     initialize()
 
-    // For web version: retry loading if empty (session might still be restoring)
-    const retryInterval = setInterval(async () => {
-      if (!loaded) {
-        console.log('[FileBrowser] Retrying tab load (session might still be restoring)...')
-        const files = await api.getFiles()
-        if (files.length > 0 && !loaded) {
-          loaded = true
-          if (isMounted) {
-            const normalizedFiles = normalizeTabTunings(files)
-            setTabs(normalizedFiles)
-            setLoading(false)
-            await applyDefaults()
-          }
-          clearInterval(retryInterval)
-        }
-      } else {
-        clearInterval(retryInterval)
-      }
-    }, 1000)
-
-    // Clean up interval after 10 seconds
-    const timeoutId = setTimeout(() => clearInterval(retryInterval), 10000)
+    const reload = (): void => void loadTabs(false)
+    window.addEventListener(LIBRARY_CHANGED, reload)
 
     return () => {
       isMounted = false
-      clearInterval(retryInterval)
-      clearTimeout(timeoutId)
+      window.removeEventListener(LIBRARY_CHANGED, reload)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -637,131 +577,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     if (longPressTimeoutRef.current) {
       clearTimeout(longPressTimeoutRef.current)
       longPressTimeoutRef.current = null
-    }
-  }
-
-  const handleOpen = async (tab: IGuitarTab): Promise<void> => {
-    if (openingTabId) return
-    setOpeningTabId(tab.id)
-    try {
-      const opened = openTabFile(tab)
-      playSaved.current = opened.saved
-      opened.saved.then(() => loadTabs(false))
-      const result = await opened.file
-
-      // Stop metronome when opening a tab viewer
-      useMetronomeStore.getState().stop()
-
-      // If we got PDF data back, show the in-app viewer
-      if (result?.data && result?.mimeType === 'application/pdf') {
-        let url = result.data
-        // Electron returns base64 — convert to blob URL
-        if (!url.startsWith('blob:')) {
-          const binary = atob(url)
-          const bytes = new Uint8Array(binary.length)
-          for (let i = 0; i < binary.length; i++) {
-            bytes[i] = binary.charCodeAt(i)
-          }
-          const blob = new Blob([bytes], { type: 'application/pdf' })
-          url = URL.createObjectURL(blob)
-        }
-        setPdfViewerTab(opened.tab)
-        setPdfViewerUrl(url)
-        setPdfViewerName(tab.attributes?.displayName || tab.name)
-      } else if (
-        result?.data &&
-        (result?.mimeType === 'application/x-guitar-pro' || getFileType(tab.name) === 'gp')
-      ) {
-        setGpViewerTab(opened.tab)
-        setGpViewerData(result.data)
-        setGpViewerName(tab.attributes?.displayName || tab.name)
-      } else {
-        // Non-viewer file (e.g. TXT opened externally)
-        await playSessionService.recordSession({
-          fid: tab.id,
-          fn: tab.attributes?.displayName || tab.name,
-          dur: 1
-        })
-      }
-    } catch (e) {
-      console.error(e)
-      alert('Failed to open file')
-    } finally {
-      setOpeningTabId(null)
-    }
-  }
-
-  const handleClosePdfViewer = async (elapsedSeconds?: number): Promise<void> => {
-    useMetronomeStore.getState().stop()
-    const activeTab = pdfViewerTab
-    releaseBlobUrl(pdfViewerUrl)
-    setPdfViewerUrl(null)
-    setPdfViewerName('')
-    setPdfViewerTab(null)
-
-    if (activeTab && elapsedSeconds && elapsedSeconds > 0) {
-      try {
-        await playSaved.current // so this save is the later one
-        const currentSeconds = activeTab.attributes?.secondsPlayed || 0
-        const updatedSeconds = currentSeconds + elapsedSeconds
-
-        console.log(
-          `[Playtime Tracker] Tab "${activeTab.name}" played for ${elapsedSeconds}s. Total: ${updatedSeconds}s`
-        )
-
-        await api.updateAttributes(activeTab.id, {
-          ...activeTab.attributes,
-          secondsPlayed: updatedSeconds,
-          lastAccessed: new Date().toISOString()
-        })
-
-        await playSessionService.recordSession({
-          fid: activeTab.id,
-          fn: activeTab.attributes?.displayName || activeTab.name,
-          dur: elapsedSeconds
-        })
-
-        loadTabs(false)
-      } catch (err) {
-        console.error('[Playtime Tracker] Failed to save playtime in MEGA:', err)
-      }
-    }
-  }
-
-  const handleCloseGpViewer = async (elapsedSeconds?: number): Promise<void> => {
-    useMetronomeStore.getState().stop()
-    const activeTab = gpViewerTab
-    releaseBlobUrl(gpViewerData)
-    setGpViewerData(null)
-    setGpViewerName('')
-    setGpViewerTab(null)
-
-    if (activeTab && elapsedSeconds && elapsedSeconds > 0) {
-      try {
-        await playSaved.current // so this save is the later one
-        const currentSeconds = activeTab.attributes?.secondsPlayed || 0
-        const updatedSeconds = currentSeconds + elapsedSeconds
-
-        console.log(
-          `[Playtime Tracker] GP Tab "${activeTab.name}" played for ${elapsedSeconds}s. Total: ${updatedSeconds}s`
-        )
-
-        await api.updateAttributes(activeTab.id, {
-          ...activeTab.attributes,
-          secondsPlayed: updatedSeconds,
-          lastAccessed: new Date().toISOString()
-        })
-
-        await playSessionService.recordSession({
-          fid: activeTab.id,
-          fn: activeTab.attributes?.displayName || activeTab.name,
-          dur: elapsedSeconds
-        })
-
-        loadTabs(false)
-      } catch (err) {
-        console.error('[Playtime Tracker] Failed to save playtime in MEGA:', err)
-      }
     }
   }
 
@@ -1111,7 +926,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           isLongPressActiveRef.current = false
           return
         }
-        if (!openingTabId) handleOpen(tab)
+        openTab(tab)
       },
       contextMenu: handleTabContextMenu,
       touchStart: handleTouchStart,
@@ -1865,34 +1680,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               onConfirm={handleConfirmDelete}
               onCancel={() => setDeleteTab(null)}
             />
-          )}
-        </Presence>
-
-        <Presence>
-          {pdfViewerUrl && (
-            <Suspense fallback={<ScreenPending />}>
-              <PdfViewer
-                url={pdfViewerUrl}
-                name={pdfViewerName}
-                tab={pdfViewerTab}
-                initialSecondsPlayed={pdfViewerTab?.attributes?.secondsPlayed || 0}
-                onClose={handleClosePdfViewer}
-              />
-            </Suspense>
-          )}
-        </Presence>
-
-        <Presence>
-          {gpViewerData && (
-            <Suspense fallback={<ScreenPending />}>
-              <GpViewer
-                data={gpViewerData}
-                name={gpViewerName}
-                tab={gpViewerTab}
-                initialSecondsPlayed={gpViewerTab?.attributes?.secondsPlayed || 0}
-                onClose={handleCloseGpViewer}
-              />
-            </Suspense>
           )}
         </Presence>
 
