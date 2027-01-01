@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { ITabAttributes } from '../../../shared/types'
 import { Icons } from '../components/Icons'
 import { TagInfo, getTagColor, PREDEFINED_TAG_COLORS } from '../utils/tagUtils'
+import { Modal } from '../components/Modal'
 import { DarkCreatableSelect } from '../components/DarkSelect'
 import { getDarkSelectStyles } from '../components/darkSelectStyles'
 
@@ -172,6 +173,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       {/* Fullscreen Preview Overlay */}
       {isPreviewFullscreen && pdfPreview && (
         <div
+          className="preview-fullscreen"
           onClick={() => setIsPreviewFullscreen(false)}
           style={{
             position: 'fixed',
@@ -183,7 +185,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            zIndex: 2000,
+            zIndex: 3000,
             cursor: 'zoom-out',
             padding: 40
           }}
@@ -214,43 +216,16 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         </div>
       )}
 
-      <div
-        style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          backgroundColor: 'rgba(0,0,0,0.7)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 1000
-        }}
+      <Modal
+        label={isEditMode ? 'Edit tab details' : 'Upload details'}
+        onClose={onCancel}
+        width={hasPdfPreview ? 700 : 420}
+        closeOnBackdrop={false}
       >
-        <div
-          style={{
-            backgroundColor: '#1e1e24',
-            padding: 24,
-            borderRadius: 8,
-            width: hasPdfPreview ? 700 : 400,
-            maxWidth: '95vw',
-            boxShadow: '0 4px 20px rgba(0,0,0,0.5)',
-            border: '1px solid #333',
-            display: 'flex',
-            gap: 24
-          }}
-        >
+        <div className={`upload-layout ${hasPdfPreview ? 'with-preview' : ''}`}>
           {/* PDF Preview Panel */}
           {hasPdfPreview && (
-            <div
-              style={{
-                flex: '0 0 280px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: 8
-              }}
-            >
+            <div className="upload-preview">
               <span
                 style={{
                   color: '#888',
@@ -262,6 +237,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 PDF Preview
               </span>
               <div
+                className="upload-preview-image"
                 onClick={() => setIsPreviewFullscreen(true)}
                 style={{
                   borderRadius: 8,
@@ -288,7 +264,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
           )}
 
           {/* Form Panel */}
-          <div style={{ flex: 1 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <div
               style={{
                 display: 'flex',
@@ -342,6 +318,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   placeholder="Enter file name"
                   style={{
                     flex: 1,
+                    minWidth: 0,
                     padding: '10px',
                     backgroundColor: '#2b2b36',
                     border: '1px solid ' + (isDuplicate ? '#f44336' : '#444'),
@@ -382,15 +359,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="Enter display name (shown in list)"
-                style={{
-                  width: '100%',
-                  padding: '10px',
-                  backgroundColor: '#2b2b36',
-                  border: '1px solid #444',
-                  borderRadius: 4,
-                  color: '#fff',
-                  boxSizing: 'border-box'
-                }}
+                className="field-input"
               />
               <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>
                 This name will be shown in the UI instead of the file name.
@@ -565,15 +534,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   value={tempo}
                   onChange={(e) => setTempo(e.target.value === '' ? '' : Number(e.target.value))}
                   placeholder="Optional (e.g. 120)"
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    backgroundColor: '#2b2b36',
-                    border: '1px solid #444',
-                    borderRadius: 4,
-                    color: '#fff',
-                    boxSizing: 'border-box'
-                  }}
+                  className="field-input"
                 />
               </div>
 
@@ -586,15 +547,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   onChange={(e) =>
                     setStatus(e.target.value as 'To Learn' | 'Learning' | 'Learned' | 'None')
                   }
-                  style={{
-                    width: '100%',
-                    padding: '10px',
-                    backgroundColor: '#2b2b36',
-                    border: '1px solid #444',
-                    borderRadius: 4,
-                    color: '#fff',
-                    boxSizing: 'border-box'
-                  }}
+                  className="field-input"
                 >
                   <option value="None">None</option>
                   <option value="To Learn">To Learn</option>
@@ -832,8 +785,8 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                           onClick={() => setActiveTagColor(c.id)}
                           title={c.name}
                           style={{
-                            width: 18,
-                            height: 18,
+                            width: 22,
+                            height: 22,
                             borderRadius: '50%',
                             backgroundColor: c.color,
                             border: isSelected ? '2px solid #fff' : '2px solid transparent',
@@ -895,61 +848,21 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                 )}
               </div>
 
-              <div
-                style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-              >
-                <button
-                  type="button"
-                  onClick={onCancel}
-                  style={{
-                    padding: '10px 16px',
-                    backgroundColor: 'transparent',
-                    border: '1px solid #555',
-                    borderRadius: 4,
-                    color: '#ccc',
-                    cursor: 'pointer'
-                  }}
-                >
+              <div className="modal-actions in-form">
+                <button type="button" onClick={onCancel} className="btn btn-quiet">
                   {batchProgress && batchProgress.total > 1 ? 'Cancel All' : 'Cancel'}
                 </button>
 
                 <div style={{ display: 'flex', gap: 12 }}>
                   {onSkip && batchProgress && batchProgress.total > 1 && (
-                    <button
-                      type="button"
-                      onClick={onSkip}
-                      style={{
-                        padding: '10px 16px',
-                        backgroundColor: 'transparent',
-                        border: '1px solid #555',
-                        borderRadius: 4,
-                        color: '#ccc',
-                        cursor: 'pointer'
-                      }}
-                    >
+                    <button type="button" onClick={onSkip} className="btn btn-quiet">
                       Skip
                     </button>
                   )}
                   <button
                     type="submit"
                     disabled={isSubmitting || isDuplicate || !currentFileName.trim()}
-                    style={{
-                      padding: '10px 20px',
-                      backgroundColor:
-                        isSubmitting || isDuplicate || !currentFileName.trim() ? '#555' : '#bb86fc',
-                      border: 'none',
-                      borderRadius: 4,
-                      color: isDuplicate ? '#888' : '#000',
-                      fontWeight: 'bold',
-                      cursor:
-                        isSubmitting || isDuplicate || !currentFileName.trim()
-                          ? 'not-allowed'
-                          : 'pointer',
-                      opacity: isSubmitting || isDuplicate || !currentFileName.trim() ? 0.7 : 1,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 8
-                    }}
+                    className="btn btn-primary"
                   >
                     {isSubmitting && <Icons.RefreshCw size={16} className="animate-spin" />}
                     {isSubmitting
@@ -965,7 +878,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
             </form>
           </div>
         </div>
-      </div>
+      </Modal>
     </>
   )
 }

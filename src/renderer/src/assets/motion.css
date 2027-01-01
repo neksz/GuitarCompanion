@@ -1,0 +1,1346 @@
+/* ==========================================================================
+   Motion system, shared dialogs and phone/tablet layout.
+
+   The one expressive idea is the plucked string (see PluckedString.tsx): a fast
+   attack and a damped ring. Everything else stays short and only moves to show
+   what a person's action changed.
+   ========================================================================== */
+
+:root {
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --dur-slow: 280ms;
+  --dur-exit: 180ms; /* keep in step with EXIT_MS in usePresence.ts */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.5, 0, 0.9, 0.4);
+
+  --accent: #bb86fc;
+  --surface: #1e1e24;
+  --surface-raised: #2b2b36;
+  --line: #333;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+@keyframes panel-out {
+  to {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* Older screens rely on content-box here and there, so this is opt-in */
+.modal-panel,
+.modal-panel *,
+.field-input,
+.library-search,
+.btn,
+.bottom-nav,
+.count-badge {
+  box-sizing: border-box;
+}
+
+/* ---------- Press and focus feedback ---------- */
+
+/* `scale` rather than `transform`, so it adds to whatever transform a button has */
+button,
+label.btn {
+  transition-property: color, background-color, border-color, box-shadow, opacity, transform, scale;
+  transition-duration: var(--dur-fast);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+button:active:not(:disabled),
+label.btn:active {
+  scale: 0.96;
+}
+
+:is(button, a, select, [role='button'], [role='checkbox'], [tabindex='0']):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Plucked strings ---------- */
+
+.plucked-string {
+  display: block;
+  width: 100%;
+  height: 12px;
+  overflow: visible;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.plucked-string path {
+  vector-effect: non-scaling-stroke;
+  transform-box: view-box;
+  transform-origin: 50% 50%;
+  animation: string-ring var(--string-ring, 900ms) linear var(--string-delay, 0ms) infinite;
+}
+
+@keyframes string-ring {
+  0%,
+  100% {
+    transform: scaleY(0);
+  }
+  4% {
+    transform: scaleY(1);
+  }
+  12% {
+    transform: scaleY(-0.82);
+  }
+  20% {
+    transform: scaleY(0.66);
+  }
+  28% {
+    transform: scaleY(-0.52);
+  }
+  36% {
+    transform: scaleY(0.4);
+  }
+  44% {
+    transform: scaleY(-0.3);
+  }
+  53% {
+    transform: scaleY(0.2);
+  }
+  62% {
+    transform: scaleY(-0.12);
+  }
+  72% {
+    transform: scaleY(0.06);
+  }
+  82% {
+    transform: scaleY(0);
+  }
+}
+
+.strum-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  /* Quick loads never flash a loader */
+  animation: fade-in var(--dur-base) ease-out 150ms backwards;
+}
+
+.strum-strings {
+  display: grid;
+  gap: 2px;
+  width: 150px;
+  margin-bottom: 14px;
+}
+
+/* All six ring for the same cycle, so each pass reads as one strum */
+.strum-strings .plucked-string {
+  height: 10px;
+}
+
+.strum-strings .plucked-string path {
+  animation-duration: 1500ms;
+}
+
+.strum-label {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+  color: #c9c9d6;
+}
+
+.strum-detail {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: #8e8ea0;
+}
+
+.gp-viewer-overlay.default .strum-label {
+  color: #1a1a24;
+}
+
+.gp-viewer-overlay.default .strum-detail {
+  color: #555566;
+}
+
+.gp-viewer-overlay.sepia .strum-label {
+  color: #3d3024;
+}
+
+.gp-viewer-overlay.sepia .strum-detail {
+  color: #705844;
+}
+
+.row-string {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -6px;
+  z-index: 1;
+}
+
+/* ---------- Sliding selection ---------- */
+
+.has-thumb {
+  position: relative;
+}
+
+.has-thumb > :not(.selection-thumb) {
+  position: relative;
+  z-index: 1;
+}
+
+.selection-thumb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 7px;
+  background: #3a3a45;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    transform var(--dur-slow) var(--ease-out),
+    width var(--dur-slow) var(--ease-out);
+}
+
+.has-thumb > [data-active='true'],
+.has-thumb > [data-active='true']:hover {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+
+:is(.pdf-tool-group, .pdf-mobile-segmented, .gp-speed-presets) > .selection-thumb {
+  background: var(--accent);
+}
+
+.gp-speed-presets > .selection-thumb {
+  border-radius: 12px;
+}
+
+.metronome-sound-segmented > .selection-thumb {
+  background: rgba(187, 134, 252, 0.2);
+}
+
+/* ---------- Buttons ---------- */
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 8px 18px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+  user-select: none;
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn-primary {
+  background: var(--accent);
+  color: #121212;
+}
+
+.btn-quiet {
+  background: transparent;
+  border-color: #4a4a58;
+  color: #ccc;
+  font-weight: 500;
+}
+
+.btn-danger {
+  background: rgba(244, 67, 54, 0.12);
+  border-color: #f44336;
+  color: #ff7961;
+}
+
+.icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: #ccc;
+  cursor: pointer;
+}
+
+.icon-btn.on {
+  border-color: var(--accent);
+  background: rgba(187, 134, 252, 0.2);
+  color: var(--accent);
+}
+
+.icon-btn.ghost {
+  width: 34px;
+  height: 34px;
+  border-color: transparent;
+  background: transparent;
+  color: #888;
+}
+
+/* Hover only where there is a real pointer; on touch it would stick after a tap */
+@media (hover: hover) {
+  .btn-primary:hover:not(:disabled) {
+    background: #c99ffd;
+  }
+
+  .btn-quiet:hover:not(:disabled) {
+    border-color: #6a6a7c;
+    color: #fff;
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background: #f44336;
+    color: #fff;
+  }
+
+  .icon-btn:hover:not(:disabled) {
+    background: #3a3a47;
+    color: #fff;
+  }
+
+  .icon-btn.ghost:hover {
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .icon-btn.tab-delete-btn:hover {
+    background: rgba(244, 67, 54, 0.12);
+    color: #ff7961;
+  }
+
+  .icon-btn.tab-more-btn:hover {
+    background: rgba(187, 134, 252, 0.12);
+    color: var(--accent);
+  }
+
+  .tab-row:hover {
+    background: #25252e;
+  }
+
+  .clear-filters-btn:hover {
+    border-color: var(--accent);
+    color: #fff;
+  }
+}
+
+/* ---------- Dialogs: centred panel, or bottom sheet on phones ---------- */
+
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2500;
+  display: flex;
+  padding: 16px;
+  background: rgba(5, 5, 8, 0.72);
+  animation: fade-in var(--dur-base) ease-out;
+}
+
+.modal-overlay[data-closing] {
+  pointer-events: none;
+  animation: fade-out var(--dur-exit) ease-in forwards;
+}
+
+.modal-panel {
+  width: min(var(--modal-width, 400px), 100%);
+  max-height: 100%;
+  margin: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  color: #fff;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+  animation: panel-in var(--dur-slow) var(--ease-out);
+}
+
+.modal-panel:focus {
+  outline: none;
+}
+
+[data-closing] > .modal-panel {
+  animation: panel-out var(--dur-exit) ease-in forwards !important;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 20px 0;
+}
+
+.modal-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px 20px 20px;
+}
+
+.modal-message {
+  margin: 0;
+  color: #ccc;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+/* Stays in reach however long the form is */
+.modal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.modal-actions.in-form {
+  justify-content: space-between;
+  margin: 0 -20px -20px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: #ccc;
+}
+
+.field-hint {
+  font-size: 12px;
+  color: #8e8ea0;
+}
+
+.field-input {
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #444;
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: #fff;
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+  transition: border-color var(--dur-fast) ease;
+}
+
+.field-input:focus {
+  border-color: var(--accent);
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 32px;
+  font-size: 14px;
+  color: #ddd;
+  cursor: pointer;
+}
+
+input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.upload-layout {
+  display: flex;
+  gap: 24px;
+  padding: 20px;
+}
+
+.upload-preview {
+  flex: 0 0 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preview-fullscreen {
+  animation: fade-in var(--dur-base) ease-out;
+}
+
+.preview-fullscreen img {
+  animation: panel-in var(--dur-slow) var(--ease-out);
+}
+
+.sheet-handle {
+  display: none;
+  flex-shrink: 0;
+  height: 28px;
+  margin: 0 auto;
+  width: 100%;
+  touch-action: none;
+}
+
+.sheet-handle::before,
+.sheet-grip {
+  content: '';
+  display: block;
+  width: 40px;
+  height: 4px;
+  margin: 0 auto;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.sheet-handle::before {
+  position: relative;
+  top: 10px;
+}
+
+@media (max-width: 640px) {
+  .modal-overlay {
+    padding: 24px 0 0;
+  }
+
+  .modal-panel {
+    width: 100%;
+    margin: auto 0 0;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    border-width: 1px 0 0;
+    border-radius: 20px 20px 0 0;
+    animation: sheet-in var(--dur-slow) var(--ease-out);
+  }
+
+  [data-closing] > .modal-panel {
+    animation: sheet-out var(--dur-exit) var(--ease-in) forwards !important;
+  }
+
+  .sheet-handle {
+    display: block;
+  }
+
+  .modal-header {
+    padding-top: 2px;
+  }
+
+  .modal-actions .btn {
+    min-height: 46px;
+  }
+
+  .modal-actions:not(.in-form) .btn {
+    flex: 1;
+  }
+
+  .upload-layout {
+    padding-top: 2px;
+  }
+
+  .upload-layout.with-preview {
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .upload-preview {
+    flex: none;
+  }
+
+  .upload-preview-image {
+    max-height: 150px;
+  }
+}
+
+/* ---------- Library ---------- */
+
+.file-browser {
+  padding-top: max(30px, env(safe-area-inset-top, 0px)) !important;
+}
+
+.menu-btn {
+  width: 44px;
+  height: 44px;
+  margin: 0 -8px 0 -10px;
+  border: none;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+
+.menu-btn svg {
+  display: block;
+  margin: auto;
+}
+
+.library-search {
+  width: 100%;
+  height: 38px;
+  padding: 8px 34px 8px 34px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: #fff;
+  font-size: 13px;
+  outline: none;
+  transition: border-color var(--dur-fast) ease;
+}
+
+.library-search:focus {
+  border-color: var(--accent);
+}
+
+.clear-search-btn,
+.count-badge,
+.clear-filters-btn {
+  animation: fade-in var(--dur-base) ease-out;
+}
+
+.filter-toggle {
+  display: none;
+}
+
+.count-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #121212;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  animation: pop-in var(--dur-slow) var(--ease-out);
+}
+
+.clear-filters-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 34px;
+  padding: 6px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #bbb;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tab-row {
+  position: relative;
+  transition:
+    background var(--dur-fast) ease,
+    opacity var(--dur-base) ease;
+}
+
+/* While one tab opens, the rest step back */
+tbody:has(.tab-row-opening) .tab-row:not(.tab-row-opening) {
+  opacity: 0.45;
+}
+
+.tab-row-opening {
+  background: #25252e;
+}
+
+.tab-favorite-btn.ghost {
+  color: #55555f;
+}
+
+.tab-favorite-btn svg {
+  fill: transparent;
+  transition: fill var(--dur-fast) ease;
+}
+
+.tab-favorite-btn.favorited {
+  color: #ffb74d;
+}
+
+.tab-favorite-btn.favorited svg {
+  fill: #ffb74d;
+}
+
+/* Only after a tap (the button has focus), never on first load */
+.tab-favorite-btn.favorited:focus svg {
+  animation: star-pluck 420ms var(--ease-out);
+}
+
+@keyframes star-pluck {
+  0% {
+    transform: scale(0.6);
+  }
+  35% {
+    transform: scale(1.3) rotate(14deg);
+  }
+  60% {
+    transform: scale(0.94) rotate(-7deg);
+  }
+  80% {
+    transform: scale(1.04) rotate(3deg);
+  }
+}
+
+.drop-overlay {
+  animation: fade-in var(--dur-base) ease-out;
+}
+
+.sidebar-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 950;
+  background: rgba(5, 5, 8, 0.6);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity var(--dur-slow) ease,
+    visibility 0s var(--dur-slow);
+}
+
+.bottom-nav {
+  display: none;
+}
+
+@media (max-width: 1224px) {
+  .sidebar-overlay.visible {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity var(--dur-slow) ease;
+  }
+
+  .file-browser {
+    padding: max(15px, env(safe-area-inset-top, 0px)) max(15px, env(safe-area-inset-right, 0px))
+      max(24px, env(safe-area-inset-bottom, 0px)) max(15px, env(safe-area-inset-left, 0px)) !important;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Title and actions on one line, search on the next, filters tucked behind a button */
+  .header-top-row > :first-child {
+    flex: 1 1 auto !important;
+  }
+
+  .search-container {
+    order: 3;
+    flex: 1 0 100% !important;
+    max-width: none !important;
+  }
+
+  .browser-header {
+    margin-bottom: 12px !important;
+  }
+
+  .header-top-row {
+    margin-bottom: 0 !important;
+  }
+
+  .filter-toggle {
+    display: inline-flex;
+  }
+
+  .filter-region {
+    display: grid;
+    grid-template-rows: 0fr;
+    visibility: hidden;
+    transition:
+      grid-template-rows var(--dur-slow) var(--ease-out),
+      visibility 0s var(--dur-slow);
+  }
+
+  .filter-region.open {
+    grid-template-rows: 1fr;
+    visibility: visible;
+    transition: grid-template-rows var(--dur-slow) var(--ease-out);
+  }
+
+  .filter-bar {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px !important;
+    min-height: 0;
+    padding: 0 !important;
+    overflow: hidden;
+  }
+
+  /* Let the dropdown menus out once the region has finished opening */
+  .filter-region.open > .filter-bar {
+    padding-top: 10px !important;
+    animation: release-overflow 1ms linear var(--dur-slow) forwards;
+  }
+
+  .filter-bar > div {
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  /* The bottom bar already has it */
+  .browser-actions .metronome-btn {
+    display: none;
+  }
+
+  .upload-btn {
+    padding: 8px 14px;
+  }
+
+  /* Sits below the thumb on a phone held upright */
+  .bottom-nav {
+    display: flex;
+    flex-shrink: 0;
+    padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line);
+    background: #16161c;
+  }
+
+  .bottom-nav-item {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+    min-height: 50px;
+    padding: 0;
+    border: none;
+    border-radius: 10px;
+    background: none;
+    color: #9a9aa8;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .bottom-nav-item[data-active='true'],
+  .bottom-nav-item.playing {
+    color: var(--accent);
+  }
+
+  .bottom-nav > .selection-thumb {
+    border-radius: 10px;
+    background: rgba(187, 134, 252, 0.13);
+  }
+
+  /* Give the space back to the keyboard */
+  .app-container:has(input:is([type='text'], [type='number']):focus) .bottom-nav {
+    display: none;
+  }
+}
+
+@keyframes release-overflow {
+  to {
+    overflow: visible;
+  }
+}
+
+/* ---------- PDF and Guitar Pro viewers ---------- */
+
+/* No scale here: the viewers measure themselves while opening to size the score */
+.pdf-viewer-overlay,
+.gp-viewer-overlay {
+  animation: viewer-in var(--dur-slow) var(--ease-out);
+}
+
+@keyframes viewer-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+
+.pdf-viewer-overlay[data-closing] {
+  pointer-events: none;
+  animation: panel-out var(--dur-exit) ease-in forwards;
+}
+
+.pdf-viewer-header {
+  box-sizing: content-box;
+  width: auto;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: max(12px, env(safe-area-inset-left, 0px));
+  padding-right: max(12px, env(safe-area-inset-right, 0px));
+}
+
+/* Arrives from the side it was turned from */
+.pdf-spread-container[data-turn='next'] {
+  animation: turn-next var(--dur-slow) var(--ease-out);
+}
+
+.pdf-spread-container[data-turn='prev'] {
+  animation: turn-prev var(--dur-slow) var(--ease-out);
+}
+
+@keyframes turn-next {
+  from {
+    opacity: 0;
+    transform: translateX(56px);
+  }
+}
+
+@keyframes turn-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-56px);
+  }
+}
+
+.pdf-page-card {
+  transition:
+    filter var(--dur-slow) ease,
+    background-color var(--dur-slow) ease;
+}
+
+/* Only slow pages get a loader, so quick page turns don't flash */
+.pdf-page-skeleton {
+  animation: fade-in var(--dur-base) ease-out 200ms backwards;
+}
+
+.icon-swap {
+  display: grid;
+  animation: pop-in var(--dur-base) var(--ease-out);
+}
+
+.gp-loop-badge {
+  animation: pop-in var(--dur-slow) var(--ease-out);
+}
+
+/* The rail is thin; the area that responds to a click or tap is not */
+.gp-timeline-container::before {
+  content: '';
+  position: absolute;
+  inset: -12px 0 -4px;
+}
+
+.pdf-mobile-tools-backdrop,
+.gp-export-modal-backdrop {
+  animation: fade-in var(--dur-base) ease-out;
+}
+
+:is(.pdf-mobile-tools-backdrop, .gp-export-modal-backdrop, .metronome-modal-overlay)[data-closing] {
+  pointer-events: none;
+  animation: fade-out var(--dur-exit) ease-in forwards;
+}
+
+.pdf-mobile-tools-sheet {
+  max-height: 88vh;
+  max-height: 88dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-top: 0;
+  animation: sheet-in var(--dur-slow) var(--ease-out);
+}
+
+.pdf-mobile-tools-sheet[data-closing] {
+  pointer-events: none;
+  animation: sheet-out var(--dur-exit) var(--ease-in) forwards !important;
+}
+
+.pdf-mobile-sheet-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 -20px;
+  padding: 22px 20px 12px;
+  background: #161622;
+  touch-action: none;
+}
+
+.sheet-grip {
+  position: absolute;
+  top: 10px;
+  left: calc(50% - 20px);
+}
+
+.pdf-mobile-sheet-close {
+  width: 44px;
+  height: 44px;
+  margin: -6px;
+}
+
+.pdf-mobile-segmented-btn,
+.pdf-mobile-action-btn {
+  min-height: 44px;
+}
+
+.gp-sheet-speed .gp-speed-slider {
+  width: 100%;
+  height: 32px;
+}
+
+.gp-export-modal[data-closing] {
+  pointer-events: none;
+  animation: export-out var(--dur-exit) ease-in forwards;
+}
+
+@keyframes export-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.98);
+  }
+}
+
+/* The title matters more than the tuning once the header gets tight */
+@media (min-width: 1025px) and (max-width: 1360px) {
+  .gp-viewer-overlay .pdf-viewer-header .gp-meta-pill {
+    display: none;
+  }
+}
+
+/* Phones have volume keys; mute stays */
+@media (max-width: 640px) {
+  .gp-volume-slider {
+    display: none;
+  }
+
+  .pdf-mobile-segmented-btn {
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 1224px) {
+  .pdf-desktop-tools .btn-text {
+    display: none;
+  }
+}
+
+/* Small laptops and landscape tablets keep the track picker; narrower screens use the sheet */
+@media (min-width: 1025px) {
+  .gp-header-center.desktop-only {
+    display: flex !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  .pdf-mobile-tools-btn,
+  .pdf-close-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .pdf-header-left {
+    max-width: none;
+  }
+
+  .pdf-mobile-nav-arrow,
+  .pdf-mobile-bottom-tools-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .pdf-mobile-page-total {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 768px), (max-height: 550px) {
+  .gp-btn-play-primary,
+  .gp-btn-player-icon {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* ---------- Metronome ---------- */
+
+.metronome-modal-overlay {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(5, 5, 8, 0.78);
+  animation: fade-in var(--dur-base) ease-out;
+}
+
+.metronome-modal-container.compact-layout {
+  max-height: 100%;
+  overscroll-behavior: contain;
+  animation: panel-in var(--dur-slow) var(--ease-out);
+}
+
+[data-closing] > .metronome-modal-container.compact-layout {
+  animation: panel-out var(--dur-exit) ease-in forwards !important;
+}
+
+/* The needle leans left and right with the beat */
+.metronome-icon-badge.pulse {
+  animation: needle-sway var(--beat, 0.5s) cubic-bezier(0.37, 0, 0.63, 1) infinite alternate;
+}
+
+@keyframes needle-sway {
+  from {
+    transform: rotate(-8deg);
+  }
+  to {
+    transform: rotate(8deg);
+  }
+}
+
+.bpm-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+}
+
+.key-hint {
+  font-family: inherit;
+}
+
+.metronome-tap-btn .key-hint {
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgba(187, 134, 252, 0.16);
+  font-size: 11px;
+}
+
+.metronome-tap-btn.full-row-tap {
+  min-height: 44px;
+  font-size: 14px;
+  touch-action: manipulation;
+}
+
+.metronome-tap-btn.full-row-tap.active-tap {
+  transition-duration: 0s;
+}
+
+.collapsible-chevron-btn svg {
+  transition: transform var(--dur-base) var(--ease-out);
+}
+
+.collapsible-chevron-btn svg.flipped {
+  transform: rotate(180deg);
+}
+
+.collapsible-body-content {
+  animation: fade-in var(--dur-base) ease-out;
+}
+
+@media (max-width: 640px) {
+  .metronome-modal-overlay {
+    align-items: flex-end;
+    padding: 24px 0 0;
+  }
+
+  .metronome-modal-container.compact-layout {
+    max-width: none;
+    padding: 0 16px calc(16px + env(safe-area-inset-bottom, 0px));
+    border-width: 1px 0 0;
+    border-radius: 20px 20px 0 0;
+    animation: sheet-in var(--dur-slow) var(--ease-out);
+  }
+
+  [data-closing] > .metronome-modal-container.compact-layout {
+    animation: sheet-out var(--dur-exit) var(--ease-in) forwards !important;
+  }
+
+  .metronome-modal-container .sheet-handle {
+    margin-bottom: -12px;
+  }
+
+  .bpm-number.compact-bpm {
+    font-size: 60px;
+  }
+
+  .bpm-stepper .icon-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+  }
+
+  .metronome-tap-btn.full-row-tap {
+    min-height: 60px;
+  }
+
+  .metronome-main-action-btn {
+    min-height: 54px;
+  }
+}
+
+/* ---------- Touch ---------- */
+
+@media (hover: none), (pointer: coarse) {
+  /* Keyboard and scroll-wheel hints mean nothing here */
+  .key-hint,
+  .bpm-scroll-hint {
+    display: none;
+  }
+
+  /* iOS zooms the page when a focused field is smaller than 16px */
+  input:not([type='range'], [type='checkbox'], .bpm-number-input),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .icon-btn,
+  .icon-btn.ghost,
+  .metronome-close-btn,
+  .sig-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .btn,
+  .library-search,
+  .clear-filters-btn {
+    min-height: 44px;
+  }
+
+  /* The input is the tap area; only the track inside it is drawn */
+  .metronome-range-slider,
+  .metronome-volume-slider {
+    height: 32px;
+    background: transparent;
+  }
+
+  .metronome-range-slider::-webkit-slider-runnable-track,
+  .metronome-volume-slider::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 2px;
+    background: #3a3a47;
+  }
+
+  .metronome-range-slider::-moz-range-track,
+  .metronome-volume-slider::-moz-range-track {
+    height: 4px;
+    border-radius: 2px;
+    background: #3a3a47;
+  }
+
+  .metronome-range-slider::-webkit-slider-thumb,
+  .metronome-volume-slider::-webkit-slider-thumb {
+    width: 24px;
+    height: 24px;
+    margin-top: -10px;
+  }
+
+  .sound-segmented-btn,
+  .metronome-audition-btn,
+  .metronome-save-tab-btn,
+  .vol-icon-btn {
+    min-height: 40px;
+  }
+
+  .vol-icon-btn {
+    min-width: 40px;
+  }
+
+  .gp-loop-badge-clear {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Loading still has to look alive: strings breathe instead of vibrating */
+  .plucked-string path {
+    transform: none;
+    animation: string-breathe 1600ms ease-in-out infinite alternate !important;
+  }
+
+  @keyframes string-breathe {
+    from {
+      opacity: 0.3;
+    }
+  }
+
+  .animate-spin,
+  .spin-icon,
+  .gp-export-spin {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
+
+  /* The beat dots still mark time */
+  .metronome-icon-badge.pulse,
+  .beat-ripple {
+    animation: none !important;
+  }
+
+  .metronome-pendulum-arm {
+    transform: none !important;
+  }
+}

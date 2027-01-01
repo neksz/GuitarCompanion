@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
+import { StrumLoader } from './PluckedString'
 import styles from './Login.module.css'
 
 export const Login: React.FC = () => {
@@ -45,9 +46,12 @@ export const Login: React.FC = () => {
           {!showMfa ? (
             <>
               <div className={styles.inputGroup}>
-                <label className={styles.label}>Email</label>
+                <label className={styles.label} htmlFor="login-email">
+                  Email
+                </label>
                 <input
                   className={styles.input}
+                  id="login-email"
                   type="email"
                   name="email"
                   autoComplete="username email"
@@ -59,9 +63,12 @@ export const Login: React.FC = () => {
               </div>
 
               <div className={styles.inputGroup}>
-                <label className={styles.label}>Password</label>
+                <label className={styles.label} htmlFor="login-password">
+                  Password
+                </label>
                 <input
                   className={styles.input}
+                  id="login-password"
                   type="password"
                   name="password"
                   autoComplete="current-password"
@@ -91,19 +98,20 @@ export const Login: React.FC = () => {
                   />
                   Save credentials for next time
                 </label>
-                <div
-                  style={{ fontSize: 11, color: '#f44336', marginLeft: 24, fontStyle: 'italic' }}
-                >
-                  Warning: Do not save if this is not your device.
+                <div style={{ fontSize: 11, color: '#ff8a80', marginLeft: 24, textAlign: 'left' }}>
+                  Leave this off if this is not your device.
                 </div>
               </div>
             </>
           ) : (
             <>
               <div className={styles.inputGroup}>
-                <label className={styles.label}>Email</label>
+                <label className={styles.label} htmlFor="login-email">
+                  Email
+                </label>
                 <input
                   className={styles.input}
+                  id="login-email"
                   type="email"
                   value={email}
                   disabled
@@ -111,11 +119,16 @@ export const Login: React.FC = () => {
                 />
               </div>
 
-              <div className={styles.inputGroup}>
-                <label className={styles.label}>2FA Authentication Code</label>
+              <div className={`${styles.inputGroup} ${styles.codeStep}`}>
+                <label className={styles.label} htmlFor="login-code">
+                  Two-factor code
+                </label>
                 <input
                   className={styles.input}
+                  id="login-code"
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   value={mfaCode}
                   onChange={(e) => setMfaCode(e.target.value)}
                   placeholder="123456"
@@ -131,18 +144,24 @@ export const Login: React.FC = () => {
                 className={styles.button}
                 style={{ background: '#333', marginBottom: '10px' }}
               >
-                ← Back to Login
+                Back to sign in
               </button>
             </>
           )}
 
-          <button type="submit" className={styles.button} disabled={isSubmitting}>
-            {isSubmitting ? 'Connecting...' : showMfa ? 'Verify Code' : 'Sign In'}
-          </button>
+          {isSubmitting ? (
+            <StrumLoader label="Connecting to MEGA" />
+          ) : (
+            <button type="submit" className={styles.button}>
+              {showMfa ? 'Verify code' : 'Sign in'}
+            </button>
+          )}
         </form>
 
         {error && !error.includes('EMFAREQUIRED') && error !== 'MFA_REQUIRED' && (
-          <div className={styles.error}>{error}</div>
+          <div className={styles.error} role="alert">
+            {error}
+          </div>
         )}
       </div>
     </div>

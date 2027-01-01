@@ -178,10 +178,6 @@ body {
     flex-direction: column !important;
   }
 
-  .sidebar-overlay {
-    display: block !important;
-  }
-
   .desktop-only {
     display: none !important;
   }
@@ -391,8 +387,8 @@ body {
   }
 }
 
-@media (max-width: 400px) {
-  .tab-favorite-btn,
+/* On phones these live in the row's options sheet instead */
+@media (max-width: 640px) {
   .tab-download-btn,
   .tab-edit-btn,
   .tab-delete-btn {
@@ -982,15 +978,6 @@ body {
   font-weight: 500;
 }
 
-.spinner-glow {
-  width: 28px;
-  height: 28px;
-  border: 3px solid rgba(187, 134, 252, 0.15);
-  border-top-color: #bb86fc;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
 .pdf-page-badge {
   position: absolute;
   bottom: 8px;
@@ -1021,15 +1008,6 @@ body {
   text-align: center;
   max-width: 400px;
   padding: 40px 20px;
-}
-
-.pdf-loading-spinner {
-  width: 42px;
-  height: 42px;
-  border: 4px solid rgba(187, 134, 252, 0.15);
-  border-top-color: #bb86fc;
-  border-radius: 50%;
-  animation: spin 0.9s cubic-bezier(0.5, 0, 0.5, 1) infinite;
 }
 
 .pdf-state-title {
@@ -1456,7 +1434,7 @@ body {
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 1024px) {
   .pdf-viewer-header {
     padding: 0 12px;
     height: 52px;
@@ -1498,6 +1476,10 @@ body {
 
   .pdf-viewer-body {
     padding: 16px 8px 76px 8px;
+  }
+
+  /* Sideways drags turn the page; once zoomed in they pan it instead */
+  .pdf-viewer-body.can-swipe {
     touch-action: pan-y;
   }
 
@@ -2110,19 +2092,6 @@ body {
   border-radius: 50%;
   background: #4cd964;
   box-shadow: 0 0 6px #4cd964;
-  animation: pulse-green 2s infinite ease-in-out;
-}
-
-@keyframes pulse-green {
-  0%,
-  100% {
-    opacity: 0.8;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.25);
-  }
 }
 
 .synth-text {
@@ -2207,35 +2176,12 @@ body {
   font-size: 12px;
   font-weight: 600;
   box-shadow: 0 0 12px rgba(187, 134, 252, 0.25);
-  animation: loop-glow 2.5s infinite ease-in-out;
   user-select: none;
   flex-shrink: 0;
 }
 
-@keyframes loop-glow {
-  0%,
-  100% {
-    box-shadow: 0 0 8px rgba(187, 134, 252, 0.25);
-    border-color: rgba(187, 134, 252, 0.45);
-  }
-  50% {
-    box-shadow: 0 0 16px rgba(187, 134, 252, 0.55);
-    border-color: rgba(187, 134, 252, 0.75);
-  }
-}
-
 .gp-loop-badge-icon {
   color: #bb86fc;
-  animation: spin-slow 8s linear infinite;
-}
-
-@keyframes spin-slow {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .gp-loop-badge-text {
@@ -2763,16 +2709,6 @@ body {
 .metronome-icon-badge.pulse {
   background: rgba(187, 134, 252, 0.25);
   box-shadow: 0 0 16px rgba(187, 134, 252, 0.4);
-  animation: badgeSway 1s ease-in-out infinite alternate;
-}
-
-@keyframes badgeSway {
-  0% {
-    transform: rotate(-6deg) scale(1.04);
-  }
-  100% {
-    transform: rotate(6deg) scale(1.04);
-  }
 }
 
 .metronome-title {
@@ -2804,18 +2740,6 @@ body {
   border-radius: 50%;
   background: #03dac6;
   box-shadow: 0 0 8px #03dac6;
-  animation: liveDotBlink 0.8s ease-in-out infinite alternate;
-}
-
-@keyframes liveDotBlink {
-  0% {
-    opacity: 0.4;
-    transform: scale(0.8);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1.2);
-  }
 }
 
 .metronome-close-btn {
@@ -3083,22 +3007,33 @@ body {
   overflow: visible;
 }
 
+.metronome-pendulum-arm {
+  position: absolute;
+  inset: 0 5px;
+  transition: transform var(--beat, 0.5s) cubic-bezier(0.37, 0, 0.63, 1);
+}
+
+.metronome-pendulum-arm.swing-left {
+  transform: translateX(-46%);
+}
+
+.metronome-pendulum-arm.swing-right {
+  transform: translateX(46%);
+}
+
 .metronome-pendulum-bob {
   position: absolute;
   top: 50%;
-  width: 10px;
-  height: 10px;
+  left: 50%;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
   background: #bb86fc;
   transform: translate(-50%, -50%);
-  box-shadow: 0 0 8px rgba(187, 134, 252, 0.7);
-  transition: left 0.12s cubic-bezier(0.2, 0.8, 0.4, 1);
 }
 
 .metronome-pendulum-bob.swinging {
-  box-shadow:
-    0 0 12px #bb86fc,
-    0 0 20px rgba(187, 134, 252, 0.5);
+  box-shadow: 0 0 12px rgba(187, 134, 252, 0.7);
 }
 
 /* Slider */
@@ -3760,7 +3695,6 @@ body {
   border-color: #bb86fc;
   color: #ffffff;
   box-shadow: 0 0 10px rgba(187, 134, 252, 0.45);
-  animation: tempo-pulse 1.8s infinite ease-in-out;
 }
 
 .pdf-metronome-wrap.joined .pdf-tempo-badge {
@@ -3791,23 +3725,10 @@ body {
 .pdf-metronome-wrap.joined .pdf-tempo-badge.active {
   background: rgba(187, 134, 252, 0.3);
   color: #ffffff;
-  animation: tempo-pulse 1.8s infinite ease-in-out;
 }
 
 .pdf-metronome-wrap.joined .pdf-tempo-badge.active:hover {
   background: rgba(187, 134, 252, 0.42);
-}
-
-@keyframes tempo-pulse {
-  0% {
-    box-shadow: 0 0 6px rgba(187, 134, 252, 0.3);
-  }
-  50% {
-    box-shadow: 0 0 12px rgba(187, 134, 252, 0.6);
-  }
-  100% {
-    box-shadow: 0 0 6px rgba(187, 134, 252, 0.3);
-  }
 }
 
 .pdf-tempo-badge .tempo-note {

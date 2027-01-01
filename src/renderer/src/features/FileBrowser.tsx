@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from 'react'
-import { Loader2 } from 'lucide-react'
 import { IGuitarTab, ITabAttributes } from '../../../shared/types'
 import { UploadModal } from './UploadModal'
 import { ConfirmationModal } from './ConfirmationModal'
@@ -15,6 +14,9 @@ import { extractAllTags, getTagColor } from '../utils/tagUtils'
 import { DarkSelect, DarkMultiSelect } from '../components/DarkSelect'
 import { getDarkSelectStyles } from '../components/darkSelectStyles'
 import { TabContextMenu } from '../components/TabContextMenu'
+import { Presence } from '../components/Presence'
+import { PluckedString, StrumLoader } from '../components/PluckedString'
+import { useListFlip } from '../utils/useListFlip'
 
 interface FileBrowserProps {
   searchQuery?: string
@@ -63,6 +65,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 }) => {
   const [tabs, setTabs] = useState<IGuitarTab[]>([])
   const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>([])
   const [selectedTags, setSelectedTags] = useState<string[]>([])
   const [selectedTuning, setSelectedTuning] = useState<string>('')
@@ -113,7 +117,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
   const scrollToTop = (): void => {
     if (containerRef.current) {
-      containerRef.current.scrollTop = 0
+      containerRef.current.scrollTo({ top: 0 })
       setShowFloatingSearch(false)
     }
   }
@@ -231,6 +235,14 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     }
   }
 
+  // Reload without hiding the list
+  const handleRefresh = async (): Promise<void> => {
+    if (refreshing) return
+    setRefreshing(true)
+    await loadTabs(false)
+    setRefreshing(false)
+  }
+
   // Load defaults from settings
   const applyDefaults = async (): Promise<void> => {
     try {
@@ -264,10 +276,12 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
   useEffect(() => {
     let isMounted = true
+    let loaded = false
 
     // Auto-load tabs on mount, then apply defaults from settings once tabs are loaded
     const initialize = async (): Promise<void> => {
-      await loadTabs()
+      const files = await loadTabs()
+      loaded = files.length > 0
       if (isMounted) {
         await applyDefaults()
       }
@@ -276,10 +290,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
     // For web version: retry loading if empty (session might still be restoring)
     const retryInterval = setInterval(async () => {
-      if (tabs.length === 0) {
+      if (!loaded) {
         console.log('[FileBrowser] Retrying tab load (session might still be restoring)...')
         const files = await api.getFiles()
-        if (files.length > 0) {
+        if (files.length > 0 && !loaded) {
+          loaded = true
           if (isMounted) {
             const normalizedFiles = normalizeTabTunings(files)
             setTabs(normalizedFiles)
@@ -353,7 +368,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           setCurrentUploadIndex((prev) => prev + 1)
         } else {
           // All done
-          await loadTabs()
+          await loadTabs(false)
           setUploadQueue([])
           setCurrentUploadIndex(0)
         }
@@ -384,7 +399,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       setUploadQueue([])
       setCurrentUploadIndex(0)
       setPdfAnalysis(null)
-      await loadTabs()
+      await loadTabs(false)
     }
   }
 
@@ -485,8 +500,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       // 2. Update attributes
       const res = await api.updateAttributes(editTab.id, attributes)
       if (res.success) {
-        // Optimistically update or reload
-        await loadTabs()
+        await loadTabs(false)
       } else {
         alert('Update failed: ' + res.error)
       }
@@ -624,7 +638,12 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     }
   }
 
-  const handleTouchEnd = (): void => {
+  const handleTouchEnd = (e: React.TouchEvent): void => {
+    // Lifting the finger after a long press would otherwise click the menu's backdrop shut
+    if (e.type === 'touchend' && isLongPressActiveRef.current && e.cancelable) {
+      e.preventDefault()
+      isLongPressActiveRef.current = false
+    }
     if (longPressTimeoutRef.current) {
       clearTimeout(longPressTimeoutRef.current)
       longPressTimeoutRef.current = null
@@ -788,16 +807,26 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     tab: IGuitarTab
   ): Promise<void> => {
     e?.stopPropagation()
+    const isFavorite = !tab.attributes?.isFavorite
+    const showFavorite = (value: boolean): void =>
+      setTabs((prev) =>
+        prev.map((t) =>
+          t.id === tab.id ? { ...t, attributes: { ...t.attributes, isFavorite: value } } : t
+        )
+      )
+
+    // Answer the tap right away; put the star back if the save fails
+    showFavorite(isFavorite)
     try {
-      const res = await api.updateAttributes(tab.id, {
-        ...tab.attributes,
-        isFavorite: !tab.attributes?.isFavorite
-      })
+      const res = await api.updateAttributes(tab.id, { ...tab.attributes, isFavorite })
       if (res.success) {
         await loadTabs(false)
+      } else {
+        showFavorite(!isFavorite)
       }
     } catch (err) {
       console.error(err)
+      showFavorite(!isFavorite)
     }
   }
 
@@ -979,6 +1008,23 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   ])
 
   const filteredTabs = filteredAndSortedTabs
+  const listRef = useListFlip(filteredTabs.map((t) => t.id))
+
+  const activeFilterCount =
+    selectedStatuses.length +
+    selectedTags.length +
+    (fileTypeFilter !== 'all' ? 1 : 0) +
+    (selectedTuning !== '' ? 1 : 0) +
+    (capoFilter !== '' ? 1 : 0)
+
+  const clearFilters = (): void => {
+    setSelectedStatuses([])
+    setSelectedTags([])
+    setFileTypeFilter('all')
+    setSelectedTuning('')
+    setCapoFilter('')
+  }
+
   const [isDragging, setIsDragging] = useState(false)
 
   const formatPlayDuration = (totalSeconds?: number): string | null => {
@@ -1083,7 +1129,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           gap: 10
         }}
       >
-        <div className="spinner"></div> Loading Library...
+        <StrumLoader label="Loading your library" />
       </div>
     )
 
@@ -1189,17 +1235,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: '0 0 auto' }}>
               {onOpenSidebar && (
                 <button
-                  className="mobile-only"
+                  className="mobile-only menu-btn"
                   onClick={onOpenSidebar}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#fff',
-                    cursor: 'pointer',
-                    padding: '5px',
-                    marginLeft: -5,
-                    marginRight: -5
-                  }}
+                  aria-label="Open navigation menu"
                 >
                   <Icons.Menu size={24} />
                 </button>
@@ -1219,7 +1257,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   className="desktop-only"
                   style={{ margin: '3px 0 0', color: '#888', fontSize: 13 }}
                 >
-                  {filteredTabs.length} tabs found
+                  {filteredTabs.length} {filteredTabs.length === 1 ? 'tab' : 'tabs'}
                 </p>
               </div>
             </div>
@@ -1236,7 +1274,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 minWidth: '150px'
               }}
             >
-              <div style={{ position: 'relative', width: '100%' }}>
+              <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
                 <Icons.Search
                   size={16}
                   style={{
@@ -1252,17 +1290,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   placeholder={`Search ${activeCategory === 'favorites' ? 'favorites' : activeCategory === 'learning' ? 'learning' : 'library'}...`}
                   value={searchQuery}
                   onChange={(e) => onSearch?.(e.target.value)}
-                  style={{
-                    width: '100%',
-                    background: '#1e1e24',
-                    border: '1px solid #333',
-                    padding: '8px 30px 8px 32px',
-                    borderRadius: 8,
-                    color: '#fff',
-                    fontSize: 13,
-                    outline: 'none',
-                    boxSizing: 'border-box'
-                  }}
+                  className="library-search"
                 />
                 {searchQuery && (
                   <button
@@ -1282,11 +1310,29 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       justifyContent: 'center'
                     }}
                     className="clear-search-btn"
+                    aria-label="Clear search"
                   >
                     <Icons.X size={14} />
                   </button>
                 )}
               </div>
+              <button
+                type="button"
+                className={`icon-btn filter-toggle ${filtersOpen || activeFilterCount > 0 ? 'on' : ''}`}
+                onClick={() => setFiltersOpen((open) => !open)}
+                aria-expanded={filtersOpen}
+                aria-controls="library-filters"
+                aria-label={
+                  activeFilterCount > 0 ? `Filters, ${activeFilterCount} active` : 'Filters'
+                }
+              >
+                <Icons.Filter size={18} />
+                {activeFilterCount > 0 && (
+                  <span key={activeFilterCount} className="count-badge">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
             </div>
 
             <div
@@ -1294,41 +1340,14 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               style={{ display: 'flex', gap: 10, alignItems: 'center', flexShrink: 0 }}
             >
               <button
+                type="button"
+                className={`icon-btn metronome-btn ${isMetronomePlaying ? 'on' : ''}`}
                 onClick={() => useMetronomeStore.getState().toggleOpen()}
                 title={
                   isMetronomePlaying
-                    ? `Metronome Active (${metronomeBpm} BPM) - Click to configure (M)`
-                    : 'Open Metronome (M)'
+                    ? `Metronome playing at ${metronomeBpm} BPM (M)`
+                    : 'Open metronome (M)'
                 }
-                style={{
-                  background: isMetronomePlaying ? 'rgba(187, 134, 252, 0.2)' : '#2b2b36',
-                  border: isMetronomePlaying ? '1px solid #bb86fc' : '1px solid #333',
-                  color: isMetronomePlaying ? '#bb86fc' : '#ccc',
-                  width: 38,
-                  height: 38,
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  transition: 'all 0.2s',
-                  boxShadow: isMetronomePlaying
-                    ? '0 0 10px rgba(187, 134, 252, 0.3)'
-                    : '0 2px 5px rgba(0,0,0,0.2)',
-                  position: 'relative'
-                }}
-                onMouseEnter={(e) => {
-                  if (!isMetronomePlaying) {
-                    e.currentTarget.style.background = '#333'
-                    e.currentTarget.style.color = '#fff'
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isMetronomePlaying) {
-                    e.currentTarget.style.background = '#2b2b36'
-                    e.currentTarget.style.color = '#ccc'
-                  }
-                }}
                 aria-label="Metronome"
               >
                 <Icons.Metronome size={18} />
@@ -1336,32 +1355,14 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               </button>
 
               <button
-                onClick={() => loadTabs(true)}
-                title="Refresh List"
-                style={{
-                  background: '#2b2b36',
-                  border: '1px solid #333',
-                  color: '#ccc',
-                  width: 38,
-                  height: 38,
-                  borderRadius: 8,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  transition: 'all 0.2s',
-                  boxShadow: '0 2px 5px rgba(0,0,0,0.2)'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.background = '#333'
-                  e.currentTarget.style.color = '#fff'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.background = '#2b2b36'
-                  e.currentTarget.style.color = '#ccc'
-                }}
+                type="button"
+                className="icon-btn"
+                onClick={handleRefresh}
+                title="Refresh list"
+                aria-label="Refresh list"
+                aria-busy={refreshing}
               >
-                <Icons.RefreshCw size={18} />
+                <Icons.RefreshCw size={18} className={refreshing ? 'animate-spin' : ''} />
               </button>
 
               <input
@@ -1373,30 +1374,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               />
               <label
                 htmlFor="upload-input"
-                style={{
-                  background: '#bb86fc',
-                  border: 'none',
-                  color: '#121212',
-                  padding: '10px 20px',
-                  height: 38,
-                  borderRadius: 8,
-                  fontWeight: '600',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                  boxShadow: '0 4px 12px rgba(187, 134, 252, 0.2)',
-                  cursor: 'pointer',
-                  userSelect: 'none',
-                  boxSizing: 'border-box'
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.transform = 'translateY(-1px)'
-                  e.currentTarget.style.boxShadow = '0 6px 16px rgba(187, 134, 252, 0.3)'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.transform = 'translateY(0)'
-                  e.currentTarget.style.boxShadow = '0 4px 12px rgba(187, 134, 252, 0.2)'
-                }}
+                className="btn btn-primary upload-btn"
+                aria-label="Upload tab"
               >
                 <Icons.Upload size={18} />
                 <span className="desktop-only">Upload Tab</span>
@@ -1404,275 +1383,238 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             </div>
           </div>
 
-          <div
-            className="filter-bar"
-            style={{
-              display: 'flex',
-              gap: '10px 14px',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              padding: '4px 0'
-            }}
-          >
-            {/* Status Dropdown */}
-            <div style={{ minWidth: 140, maxWidth: 200, flex: '1 1 auto' }}>
-              <DarkMultiSelect
-                closeMenuOnSelect={false}
-                placeholder="Status..."
-                value={selectedStatuses.map((s) => ({ value: s, label: s }))}
-                onChange={(selected) => {
-                  setSelectedStatuses(
-                    (selected as { value: string; label: string }[]).map((s) => s.value)
-                  )
-                }}
-                options={[
-                  { value: 'To Learn', label: 'To Learn' },
-                  { value: 'Learning', label: 'Learning' },
-                  { value: 'Learned', label: 'Learned' },
-                  { value: 'None', label: 'None' }
-                ]}
-                styles={getDarkSelectStyles({
-                  compact: true,
-                  accentColor: '#bb86fc'
-                })}
-              />
-            </div>
-
-            {/* Tags Dropdown */}
-            {availableTags.length > 0 && (
-              <div style={{ minWidth: 150, maxWidth: 240, flex: '1 1 auto' }}>
+          <div id="library-filters" className={`filter-region ${filtersOpen ? 'open' : ''}`}>
+            <div
+              className="filter-bar"
+              style={{
+                display: 'flex',
+                gap: '10px 14px',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                padding: '4px 0'
+              }}
+            >
+              {/* Status Dropdown */}
+              <div style={{ minWidth: 140, maxWidth: 200, flex: '1 1 auto' }}>
                 <DarkMultiSelect
                   closeMenuOnSelect={false}
-                  placeholder="Tags..."
-                  value={selectedTags.map((tagName) => {
-                    const info = availableTags.find((t) => t.name === tagName)
-                    return {
-                      value: tagName,
-                      label: tagName,
-                      color: info?.color,
-                      count: info?.count
-                    }
-                  })}
+                  placeholder="Status..."
+                  value={selectedStatuses.map((s) => ({ value: s, label: s }))}
                   onChange={(selected) => {
-                    setSelectedTags(
-                      (selected as { value: string; label: string }[]).map((t) => t.value)
+                    setSelectedStatuses(
+                      (selected as { value: string; label: string }[]).map((s) => s.value)
                     )
                   }}
-                  options={availableTags.map((t) => ({
-                    value: t.name,
-                    label: t.name,
-                    count: t.count,
-                    color: t.color
-                  }))}
-                  formatOptionLabel={(option) => {
-                    const opt = option as {
-                      value: string
-                      label: string
-                      count?: number
-                      color?: string
-                    }
-                    const optColor = getTagColor(opt.label, opt.color)
-                    return (
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          width: '100%'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <span
-                            style={{
-                              width: 7,
-                              height: 7,
-                              borderRadius: '50%',
-                              backgroundColor: optColor.color,
-                              display: 'inline-block'
-                            }}
-                          />
-                          <span>{opt.label}</span>
-                        </div>
-                        {opt.count !== undefined && (
-                          <span style={{ fontSize: 10, color: '#888' }}>({opt.count})</span>
-                        )}
-                      </div>
-                    )
-                  }}
+                  options={[
+                    { value: 'To Learn', label: 'To Learn' },
+                    { value: 'Learning', label: 'Learning' },
+                    { value: 'Learned', label: 'Learned' },
+                    { value: 'None', label: 'None' }
+                  ]}
                   styles={getDarkSelectStyles({
                     compact: true,
                     accentColor: '#bb86fc'
                   })}
                 />
               </div>
-            )}
 
-            {/* Tuning Dropdown */}
-            {availableTunings.length > 0 && (
-              <div style={{ minWidth: 130, maxWidth: 170, flex: '0 1 auto' }}>
+              {/* Tags Dropdown */}
+              {availableTags.length > 0 && (
+                <div style={{ minWidth: 150, maxWidth: 240, flex: '1 1 auto' }}>
+                  <DarkMultiSelect
+                    closeMenuOnSelect={false}
+                    placeholder="Tags..."
+                    value={selectedTags.map((tagName) => {
+                      const info = availableTags.find((t) => t.name === tagName)
+                      return {
+                        value: tagName,
+                        label: tagName,
+                        color: info?.color,
+                        count: info?.count
+                      }
+                    })}
+                    onChange={(selected) => {
+                      setSelectedTags(
+                        (selected as { value: string; label: string }[]).map((t) => t.value)
+                      )
+                    }}
+                    options={availableTags.map((t) => ({
+                      value: t.name,
+                      label: t.name,
+                      count: t.count,
+                      color: t.color
+                    }))}
+                    formatOptionLabel={(option) => {
+                      const opt = option as {
+                        value: string
+                        label: string
+                        count?: number
+                        color?: string
+                      }
+                      const optColor = getTagColor(opt.label, opt.color)
+                      return (
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            width: '100%'
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span
+                              style={{
+                                width: 7,
+                                height: 7,
+                                borderRadius: '50%',
+                                backgroundColor: optColor.color,
+                                display: 'inline-block'
+                              }}
+                            />
+                            <span>{opt.label}</span>
+                          </div>
+                          {opt.count !== undefined && (
+                            <span style={{ fontSize: 10, color: '#888' }}>({opt.count})</span>
+                          )}
+                        </div>
+                      )
+                    }}
+                    styles={getDarkSelectStyles({
+                      compact: true,
+                      accentColor: '#bb86fc'
+                    })}
+                  />
+                </div>
+              )}
+
+              {/* Tuning Dropdown */}
+              {availableTunings.length > 0 && (
+                <div style={{ minWidth: 130, maxWidth: 170, flex: '0 1 auto' }}>
+                  <DarkSelect
+                    isClearable={false}
+                    placeholder="Tuning..."
+                    value={
+                      selectedTuning
+                        ? { value: selectedTuning, label: selectedTuning }
+                        : { value: '', label: 'All Tunings' }
+                    }
+                    onChange={(selected) => {
+                      const val = (selected as { value: string; label: string })?.value || ''
+                      setSelectedTuning(val)
+                    }}
+                    options={[
+                      { value: '', label: 'All Tunings' },
+                      ...availableTunings.map((t) => ({ value: t, label: t }))
+                    ]}
+                    styles={getDarkSelectStyles({
+                      compact: true,
+                      accentColor: '#03dac6'
+                    })}
+                  />
+                </div>
+              )}
+
+              {/* File Type Dropdown */}
+              {availableFileTypes.length > 1 && (
+                <div style={{ minWidth: 115, maxWidth: 140, flex: '0 1 auto' }}>
+                  <DarkSelect
+                    isClearable={false}
+                    placeholder="Type..."
+                    value={
+                      availableFileTypes
+                        .map((t) => ({ value: t.id, label: t.label }))
+                        .find((o) => o.value === fileTypeFilter) || {
+                        value: 'all',
+                        label: 'All Types'
+                      }
+                    }
+                    onChange={(selected) => {
+                      const val = (
+                        selected as { value: 'all' | 'pdf' | 'gp' | 'txt'; label: string }
+                      )?.value
+                      if (val) setFileTypeFilter(val)
+                    }}
+                    options={availableFileTypes.map((t) => ({ value: t.id, label: t.label }))}
+                    styles={getDarkSelectStyles({
+                      compact: true,
+                      accentColor: '#03dac6'
+                    })}
+                  />
+                </div>
+              )}
+
+              {/* Sort Dropdown */}
+              <div style={{ minWidth: 125, maxWidth: 155, flex: '0 1 auto' }}>
                 <DarkSelect
                   isClearable={false}
-                  placeholder="Tuning..."
+                  placeholder="Sort by..."
                   value={
-                    selectedTuning
-                      ? { value: selectedTuning, label: selectedTuning }
-                      : { value: '', label: 'All Tunings' }
+                    [
+                      { value: 'recent', label: 'Recent' },
+                      { value: 'created', label: 'Added' },
+                      { value: 'time', label: 'Practice Time' },
+                      { value: 'played', label: 'Play Count' },
+                      { value: 'alpha', label: 'A-Z' }
+                    ].find((o) => o.value === sortMode) || { value: 'recent', label: 'Recent' }
                   }
                   onChange={(selected) => {
-                    const val = (selected as { value: string; label: string })?.value || ''
-                    setSelectedTuning(val)
+                    const val = (
+                      selected as {
+                        value: 'alpha' | 'created' | 'recent' | 'played' | 'time'
+                      }
+                    )?.value
+                    if (val) {
+                      setSortMode(val)
+                      setSortConfig({ key: '', direction: null })
+                    }
                   }}
                   options={[
-                    { value: '', label: 'All Tunings' },
-                    ...availableTunings.map((t) => ({ value: t, label: t }))
-                  ]}
-                  styles={getDarkSelectStyles({
-                    compact: true,
-                    accentColor: '#03dac6'
-                  })}
-                />
-              </div>
-            )}
-
-            {/* File Type Dropdown */}
-            {availableFileTypes.length > 1 && (
-              <div style={{ minWidth: 115, maxWidth: 140, flex: '0 1 auto' }}>
-                <DarkSelect
-                  isClearable={false}
-                  placeholder="Type..."
-                  value={
-                    availableFileTypes
-                      .map((t) => ({ value: t.id, label: t.label }))
-                      .find((o) => o.value === fileTypeFilter) || {
-                      value: 'all',
-                      label: 'All Types'
-                    }
-                  }
-                  onChange={(selected) => {
-                    const val = (selected as { value: 'all' | 'pdf' | 'gp' | 'txt'; label: string })
-                      ?.value
-                    if (val) setFileTypeFilter(val)
-                  }}
-                  options={availableFileTypes.map((t) => ({ value: t.id, label: t.label }))}
-                  styles={getDarkSelectStyles({
-                    compact: true,
-                    accentColor: '#03dac6'
-                  })}
-                />
-              </div>
-            )}
-
-            {/* Sort Dropdown */}
-            <div style={{ minWidth: 125, maxWidth: 155, flex: '0 1 auto' }}>
-              <DarkSelect
-                isClearable={false}
-                placeholder="Sort by..."
-                value={
-                  [
                     { value: 'recent', label: 'Recent' },
                     { value: 'created', label: 'Added' },
                     { value: 'time', label: 'Practice Time' },
                     { value: 'played', label: 'Play Count' },
                     { value: 'alpha', label: 'A-Z' }
-                  ].find((o) => o.value === sortMode) || { value: 'recent', label: 'Recent' }
-                }
-                onChange={(selected) => {
-                  const val = (
-                    selected as {
-                      value: 'alpha' | 'created' | 'recent' | 'played' | 'time'
-                    }
-                  )?.value
-                  if (val) {
-                    setSortMode(val)
-                    setSortConfig({ key: '', direction: null })
-                  }
-                }}
-                options={[
-                  { value: 'recent', label: 'Recent' },
-                  { value: 'created', label: 'Added' },
-                  { value: 'time', label: 'Practice Time' },
-                  { value: 'played', label: 'Play Count' },
-                  { value: 'alpha', label: 'A-Z' }
-                ]}
-                styles={getDarkSelectStyles({
-                  compact: true,
-                  accentColor: '#bb86fc'
-                })}
-              />
-            </div>
+                  ]}
+                  styles={getDarkSelectStyles({
+                    compact: true,
+                    accentColor: '#bb86fc'
+                  })}
+                />
+              </div>
 
-            {/* Capo Filter Input */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-              <span style={{ fontSize: 12, color: '#888' }}>Capo:</span>
-              <input
-                type="number"
-                min="0"
-                max="12"
-                placeholder="#"
-                value={capoFilter}
-                onChange={(e) => setCapoFilter(e.target.value)}
-                className="no-spin"
-                style={{
-                  width: 32,
-                  height: 34,
-                  background: '#22222c',
-                  border: '1px solid ' + (capoFilter ? '#bb86fc' : 'rgba(255, 255, 255, 0.12)'),
-                  borderRadius: 8,
-                  color: '#fff',
-                  fontSize: 12,
-                  textAlign: 'center',
-                  boxSizing: 'border-box'
-                }}
-              />
-            </div>
+              {/* Capo Filter Input */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                <span style={{ fontSize: 12, color: '#888' }}>Capo:</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="12"
+                  placeholder="#"
+                  value={capoFilter}
+                  onChange={(e) => setCapoFilter(e.target.value)}
+                  className="no-spin"
+                  style={{
+                    width: 32,
+                    height: 34,
+                    background: '#22222c',
+                    border: '1px solid ' + (capoFilter ? '#bb86fc' : 'rgba(255, 255, 255, 0.12)'),
+                    borderRadius: 8,
+                    color: '#fff',
+                    fontSize: 12,
+                    textAlign: 'center',
+                    boxSizing: 'border-box'
+                  }}
+                />
+              </div>
 
-            {/* Reset/Clear All Filters Button */}
-            {(selectedStatuses.length > 0 ||
-              selectedTags.length > 0 ||
-              fileTypeFilter !== 'all' ||
-              selectedTuning !== '' ||
-              capoFilter !== '') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedStatuses([])
-                  setSelectedTags([])
-                  setFileTypeFilter('all')
-                  setSelectedTuning('')
-                  setCapoFilter('')
-                }}
-                title="Clear all active filters"
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 5,
-                  padding: '6px 12px',
-                  borderRadius: 8,
-                  background: 'rgba(255, 255, 255, 0.06)',
-                  border: '1px solid rgba(255, 255, 255, 0.15)',
-                  color: '#aaa',
-                  fontSize: 12,
-                  cursor: 'pointer',
-                  height: 34,
-                  boxSizing: 'border-box',
-                  transition: 'all 0.15s ease',
-                  flexShrink: 0
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.color = '#fff'
-                  e.currentTarget.style.borderColor = '#bb86fc'
-                  e.currentTarget.style.background = 'rgba(187, 134, 252, 0.12)'
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.color = '#aaa'
-                  e.currentTarget.style.borderColor = 'rgba(255, 255, 255, 0.15)'
-                  e.currentTarget.style.background = 'rgba(255, 255, 255, 0.06)'
-                }}
-              >
-                <Icons.X size={13} />
-                Clear Filters
-              </button>
-            )}
+              {/* Reset/Clear All Filters Button */}
+              {activeFilterCount > 0 && (
+                <button type="button" className="clear-filters-btn" onClick={clearFilters}>
+                  <Icons.X size={13} />
+                  Clear filters
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -1688,7 +1630,28 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             }}
           >
             <Icons.FileText size={48} style={{ opacity: 0.3, marginBottom: 10 }} />
-            <p>No tabs found. Upload some to get started!</p>
+            {tabs.length > 0 && (activeFilterCount > 0 || searchQuery) ? (
+              <>
+                <p>No tabs match your search and filters.</p>
+                <button
+                  type="button"
+                  className="btn btn-quiet"
+                  style={{ marginTop: 16 }}
+                  onClick={() => {
+                    clearFilters()
+                    onSearch?.('')
+                  }}
+                >
+                  Show all tabs
+                </button>
+              </>
+            ) : activeCategory === 'favorites' ? (
+              <p>No favorites yet. Tap the star on a tab to keep it here.</p>
+            ) : activeCategory === 'learning' ? (
+              <p>Nothing on your learning list. Set a tab to To Learn or Learning to add it.</p>
+            ) : (
+              <p>No tabs yet. Upload a PDF or Guitar Pro file to get started.</p>
+            )}
           </div>
         ) : (
           <div
@@ -1771,16 +1734,15 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                 </tr>
               </thead>
 
-              <tbody>
+              <tbody ref={listRef}>
                 {filteredTabs.map((tab) => (
                   <tr
                     key={tab.id}
+                    data-flip-id={tab.id}
                     className={`tab-row ${openingTabId === tab.id ? 'tab-row-opening' : ''}`}
                     style={{
                       borderBottom: '1px solid #2b2b36',
                       cursor: openingTabId === tab.id ? 'default' : 'pointer',
-                      transition: 'background 0.2s, opacity 0.2s',
-                      opacity: openingTabId === tab.id ? 0.75 : 1,
                       pointerEvents: openingTabId ? 'none' : 'auto',
                       WebkitTouchCallout: 'none',
                       userSelect: 'none'
@@ -1804,12 +1766,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                         ? 'Opening tab...'
                         : 'Click to open (or hold / right-click for options)'
                     }
-                    onMouseEnter={(e) => {
-                      if (openingTabId !== tab.id) e.currentTarget.style.background = '#25252e'
-                    }}
-                    onMouseLeave={(e) => {
-                      if (openingTabId !== tab.id) e.currentTarget.style.background = 'transparent'
-                    }}
                   >
                     <td
                       className="cell-main"
@@ -1836,12 +1792,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                           flexShrink: 0
                         }}
                       >
-                        {openingTabId === tab.id ? (
-                          <Loader2 size={20} className="animate-spin" />
-                        ) : (
-                          getFileIcon(tab.name)
-                        )}
+                        {getFileIcon(tab.name)}
                       </div>
+                      {openingTabId === tab.id && <PluckedString className="row-string" />}
                       <div
                         style={{
                           display: 'flex',
@@ -1996,26 +1949,13 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       </div>
 
                       <button
-                        className="tab-favorite-btn"
+                        type="button"
+                        className={`icon-btn ghost tab-favorite-btn ${tab.attributes?.isFavorite ? 'favorited' : ''}`}
                         onClick={(e) => handleToggleFavorite(e, tab)}
-                        style={{
-                          background: 'transparent',
-                          border: 'none',
-                          color: tab.attributes?.isFavorite ? '#ffb74d' : '#333',
-                          cursor: 'pointer',
-                          padding: '4px',
-                          transition: 'all 0.2s',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          flexShrink: 0
-                        }}
-                        onMouseEnter={(e) => {
-                          if (!tab.attributes?.isFavorite) e.currentTarget.style.color = '#888'
-                        }}
-                        onMouseLeave={(e) => {
-                          if (!tab.attributes?.isFavorite) e.currentTarget.style.color = '#333'
-                        }}
+                        aria-pressed={!!tab.attributes?.isFavorite}
+                        aria-label={
+                          tab.attributes?.isFavorite ? 'Remove from favorites' : 'Add to favorites'
+                        }
                       >
                         <Icons.Star
                           size={18}
@@ -2169,85 +2109,35 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                         }}
                       >
                         <button
-                          className="tab-download-btn"
+                          type="button"
+                          className="icon-btn ghost tab-download-btn"
                           onClick={(e) => handleDownload(e, tab)}
                           title="Download Tab"
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            color: '#888',
-                            cursor: 'pointer',
-                            padding: 8,
-                            borderRadius: 6,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.color = '#fff'
-                            e.currentTarget.style.background = 'rgba(255,255,255,0.1)'
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.color = '#888'
-                            e.currentTarget.style.background = 'transparent'
-                          }}
+                          aria-label="Download tab"
                         >
                           <Icons.Download size={18} />
                         </button>
                         <button
-                          className="tab-edit-btn"
+                          type="button"
+                          className="icon-btn ghost tab-edit-btn"
                           onClick={(e) => handleEditClick(e, tab)}
                           title="Edit Details"
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            color: '#888',
-                            cursor: 'pointer',
-                            padding: 8,
-                            borderRadius: 6,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.color = '#fff'
-                            e.currentTarget.style.background = 'rgba(255,255,255,0.1)'
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.color = '#888'
-                            e.currentTarget.style.background = 'transparent'
-                          }}
+                          aria-label="Edit details"
                         >
                           <Icons.Edit size={18} />
                         </button>
                         <button
-                          className="tab-delete-btn"
+                          type="button"
+                          className="icon-btn ghost tab-delete-btn"
                           onClick={(e) => handleDeleteClick(e, tab)}
                           title="Delete Tab"
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            color: '#888',
-                            cursor: 'pointer',
-                            padding: 8,
-                            borderRadius: 6,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.color = '#f44336'
-                            e.currentTarget.style.background = 'rgba(244, 67, 54, 0.1)'
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.color = '#888'
-                            e.currentTarget.style.background = 'transparent'
-                          }}
+                          aria-label="Delete tab"
                         >
                           <Icons.Trash2 size={18} />
                         </button>
                         <button
-                          className="tab-more-btn"
+                          type="button"
+                          className="icon-btn ghost tab-more-btn"
                           onClick={(e) => {
                             e.stopPropagation()
                             setContextMenu({
@@ -2257,25 +2147,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                             })
                           }}
                           title="Quick Options"
-                          style={{
-                            background: 'transparent',
-                            border: 'none',
-                            color: '#888',
-                            cursor: 'pointer',
-                            padding: 8,
-                            borderRadius: 6,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center'
-                          }}
-                          onMouseEnter={(e) => {
-                            e.currentTarget.style.color = '#bb86fc'
-                            e.currentTarget.style.background = 'rgba(187, 134, 252, 0.1)'
-                          }}
-                          onMouseLeave={(e) => {
-                            e.currentTarget.style.color = '#888'
-                            e.currentTarget.style.background = 'transparent'
-                          }}
+                          aria-label="More options"
                         >
                           <Icons.MoreVertical size={18} />
                         </button>
@@ -2443,121 +2315,136 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           </div>
         )}
 
-        {isDragging && (
-          <div
-            onDragLeave={handleOverlayDragLeave}
-            onDrop={handleOverlayDrop}
-            onDragOver={(e) => {
-              e.preventDefault()
-              e.stopPropagation()
-            }}
-            style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              right: 0,
-              bottom: 0,
-              backgroundColor: 'rgba(187, 134, 252, 0.15)',
-              backdropFilter: 'blur(4px)',
-              border: '4px dashed #bb86fc',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              zIndex: 9999,
-              color: '#bb86fc',
-              flexDirection: 'column',
-              gap: 20,
-              pointerEvents: 'all'
-            }}
-          >
-            <Icons.Upload size={80} />
-            <span
-              style={{ fontSize: 28, fontWeight: 600, textShadow: '0 2px 4px rgba(0,0,0,0.3)' }}
+        <Presence>
+          {isDragging && (
+            <div
+              className="drop-overlay"
+              onDragLeave={handleOverlayDragLeave}
+              onDrop={handleOverlayDrop}
+              onDragOver={(e) => {
+                e.preventDefault()
+                e.stopPropagation()
+              }}
+              style={{
+                position: 'fixed',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                backgroundColor: 'rgba(187, 134, 252, 0.15)',
+                backdropFilter: 'blur(4px)',
+                border: '4px dashed #bb86fc',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                zIndex: 9999,
+                color: '#bb86fc',
+                flexDirection: 'column',
+                gap: 20,
+                pointerEvents: 'all'
+              }}
             >
-              Drop file to upload
-            </span>
-          </div>
-        )}
+              <Icons.Upload size={80} />
+              <span
+                style={{ fontSize: 28, fontWeight: 600, textShadow: '0 2px 4px rgba(0,0,0,0.3)' }}
+              >
+                Drop to upload
+              </span>
+            </div>
+          )}
+        </Presence>
 
-        {uploadQueue.length > 0 && uploadQueue[currentUploadIndex] && (
-          <UploadModal
-            key={`upload-${currentUploadIndex}-${uploadQueue[currentUploadIndex].file.name}`}
-            fileName={uploadQueue[currentUploadIndex].file.name}
-            onConfirm={handleConfirmUpload}
-            onCancel={handleCancelUpload}
-            batchProgress={{ current: currentUploadIndex + 1, total: uploadQueue.length }}
-            pdfPreview={pdfAnalysis?.previewBase64}
-            suggestedAttributes={
-              pdfAnalysis
-                ? {
-                    tuning: pdfAnalysis.tuning,
-                    capo: pdfAnalysis.capo,
-                    tempo: pdfAnalysis.tempo
-                  }
-                : undefined
-            }
-            existingFileNames={tabs.map((t) => t.name)}
-            existingTags={availableTags}
-            onSkip={handleSkip}
-          />
-        )}
+        <Presence>
+          {uploadQueue.length > 0 && uploadQueue[currentUploadIndex] && (
+            <UploadModal
+              key={`upload-${currentUploadIndex}-${uploadQueue[currentUploadIndex].file.name}`}
+              fileName={uploadQueue[currentUploadIndex].file.name}
+              onConfirm={handleConfirmUpload}
+              onCancel={handleCancelUpload}
+              batchProgress={{ current: currentUploadIndex + 1, total: uploadQueue.length }}
+              pdfPreview={pdfAnalysis?.previewBase64}
+              suggestedAttributes={
+                pdfAnalysis
+                  ? {
+                      tuning: pdfAnalysis.tuning,
+                      capo: pdfAnalysis.capo,
+                      tempo: pdfAnalysis.tempo
+                    }
+                  : undefined
+              }
+              existingFileNames={tabs.map((t) => t.name)}
+              existingTags={availableTags}
+              onSkip={handleSkip}
+            />
+          )}
+        </Presence>
 
-        {editTab && (
-          <UploadModal
-            fileName={editTab.name}
-            initialAttributes={editTab.attributes}
-            isEditMode={true}
-            existingFileNames={tabs.map((t) => t.name)}
-            existingTags={availableTags}
-            onConfirm={handleConfirmEdit}
-            onCancel={() => setEditTab(null)}
-          />
-        )}
+        <Presence>
+          {editTab && (
+            <UploadModal
+              fileName={editTab.name}
+              initialAttributes={editTab.attributes}
+              isEditMode={true}
+              existingFileNames={tabs.map((t) => t.name)}
+              existingTags={availableTags}
+              onConfirm={handleConfirmEdit}
+              onCancel={() => setEditTab(null)}
+            />
+          )}
+        </Presence>
 
-        {deleteTab && (
-          <ConfirmationModal
-            title="Delete Tab"
-            message={`Are you sure you want to delete "${deleteTab.name}"? This action cannot be undone.`}
-            confirmLabel="Delete"
-            isDestructive={true}
-            onConfirm={handleConfirmDelete}
-            onCancel={() => setDeleteTab(null)}
-          />
-        )}
+        <Presence>
+          {deleteTab && (
+            <ConfirmationModal
+              title="Delete Tab"
+              message={`Are you sure you want to delete "${deleteTab.name}"? This action cannot be undone.`}
+              confirmLabel="Delete"
+              isDestructive={true}
+              onConfirm={handleConfirmDelete}
+              onCancel={() => setDeleteTab(null)}
+            />
+          )}
+        </Presence>
 
-        {pdfViewerUrl && (
-          <PdfViewer
-            url={pdfViewerUrl}
-            name={pdfViewerName}
-            tab={pdfViewerTab}
-            initialSecondsPlayed={pdfViewerTab?.attributes?.secondsPlayed || 0}
-            onClose={handleClosePdfViewer}
-          />
-        )}
+        <Presence>
+          {pdfViewerUrl && (
+            <PdfViewer
+              url={pdfViewerUrl}
+              name={pdfViewerName}
+              tab={pdfViewerTab}
+              initialSecondsPlayed={pdfViewerTab?.attributes?.secondsPlayed || 0}
+              onClose={handleClosePdfViewer}
+            />
+          )}
+        </Presence>
 
-        {gpViewerData && (
-          <GpViewer
-            data={gpViewerData}
-            name={gpViewerName}
-            tab={gpViewerTab}
-            initialSecondsPlayed={gpViewerTab?.attributes?.secondsPlayed || 0}
-            onClose={handleCloseGpViewer}
-          />
-        )}
+        <Presence>
+          {gpViewerData && (
+            <GpViewer
+              data={gpViewerData}
+              name={gpViewerName}
+              tab={gpViewerTab}
+              initialSecondsPlayed={gpViewerTab?.attributes?.secondsPlayed || 0}
+              onClose={handleCloseGpViewer}
+            />
+          )}
+        </Presence>
 
-        {contextMenu && (
-          <TabContextMenu
-            targetTab={contextMenu.tab}
-            position={{ x: contextMenu.x, y: contextMenu.y }}
-            allTags={availableTags}
-            onClose={() => setContextMenu(null)}
-            onUpdateAttributes={handleQuickUpdateAttributes}
-            onToggleFavorite={(tab) => handleToggleFavorite(undefined, tab)}
-            onDownload={(tab) => handleDownload(undefined, tab)}
-            onEdit={(tab) => handleEditClick(undefined, tab)}
-            onDelete={(tab) => handleDeleteClick(undefined, tab)}
-          />
-        )}
+        <Presence>
+          {contextMenu && (
+            <TabContextMenu
+              targetTab={contextMenu.tab}
+              position={{ x: contextMenu.x, y: contextMenu.y }}
+              allTags={availableTags}
+              onClose={() => setContextMenu(null)}
+              onUpdateAttributes={handleQuickUpdateAttributes}
+              onToggleFavorite={(tab) => handleToggleFavorite(undefined, tab)}
+              onDownload={(tab) => handleDownload(undefined, tab)}
+              onEdit={(tab) => handleEditClick(undefined, tab)}
+              onDelete={(tab) => handleDeleteClick(undefined, tab)}
+            />
+          )}
+        </Presence>
       </div>
     </div>
   )

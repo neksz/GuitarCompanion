@@ -18,8 +18,7 @@ import {
   RefreshCw,
   TrendingUp,
   BarChart3,
-  Menu,
-  Loader2
+  Menu
 } from 'lucide-react'
 import {
   playSessionService,
@@ -33,6 +32,9 @@ import { api } from '../services/api'
 import { PdfViewer } from './PdfViewer'
 import { GpViewer } from './GpViewer'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
+import { Presence } from '../components/Presence'
+import { PluckedString } from '../components/PluckedString'
+import { SelectionThumb } from '../components/SelectionThumb'
 import styles from './StatisticsPage.module.css'
 
 interface StatisticsPageProps {
@@ -355,27 +357,36 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
         </div>
 
         <div className={styles.controls}>
-          <div className={styles.granularityPills}>
+          <div className={`${styles.granularityPills} has-thumb`}>
+            <SelectionThumb value={granularity} />
             <button
               className={`${styles.pill} ${granularity === 'day' ? styles.activePill : ''}`}
+              data-active={granularity === 'day'}
+              aria-pressed={granularity === 'day'}
               onClick={() => setGranularity('day')}
             >
               Days
             </button>
             <button
               className={`${styles.pill} ${granularity === 'week' ? styles.activePill : ''}`}
+              data-active={granularity === 'week'}
+              aria-pressed={granularity === 'week'}
               onClick={() => setGranularity('week')}
             >
               Weeks
             </button>
             <button
               className={`${styles.pill} ${granularity === 'month' ? styles.activePill : ''}`}
+              data-active={granularity === 'month'}
+              aria-pressed={granularity === 'month'}
               onClick={() => setGranularity('month')}
             >
               Months
             </button>
             <button
               className={`${styles.pill} ${granularity === 'year' ? styles.activePill : ''}`}
+              data-active={granularity === 'year'}
+              aria-pressed={granularity === 'year'}
               onClick={() => setGranularity('year')}
             >
               Years
@@ -501,7 +512,7 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
                   tick={{ fill: '#888899', fontSize: 11 }}
                   tickLine={false}
                   axisLine={{ stroke: '#22222d' }}
-                  tickFormatter={(val) => (val >= 60 ? `${Math.round(val / 60)}h` : `${val}m`)}
+                  tickFormatter={(val) => (val >= 60 ? `${+(val / 60).toFixed(1)}h` : `${val}m`)}
                 />
                 <Tooltip
                   content={
@@ -511,7 +522,13 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
                   }
                   cursor={{ fill: 'rgba(187, 134, 252, 0.08)' }}
                 />
-                <Bar dataKey="totalMinutes" fill="#bb86fc" radius={[5, 5, 0, 0]} maxBarSize={45}>
+                <Bar
+                  dataKey="totalMinutes"
+                  fill="#bb86fc"
+                  radius={[5, 5, 0, 0]}
+                  maxBarSize={45}
+                  animationDuration={450}
+                >
                   {chartData.map((entry, index) => (
                     <Cell
                       key={`cell-${index}`}
@@ -557,7 +574,13 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
                   content={<CustomChartTooltip unitLabel="plays" />}
                   cursor={{ fill: 'rgba(3, 218, 198, 0.08)' }}
                 />
-                <Bar dataKey="playCount" fill="#03dac6" radius={[5, 5, 0, 0]} maxBarSize={45}>
+                <Bar
+                  dataKey="playCount"
+                  fill="#03dac6"
+                  radius={[5, 5, 0, 0]}
+                  maxBarSize={45}
+                  animationDuration={450}
+                >
                   {chartData.map((entry, index) => (
                     <Cell
                       key={`cell-play-${index}`}
@@ -627,6 +650,8 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
                     </div>
                   </div>
 
+                  {isOpening && <PluckedString className="row-string" />}
+
                   <div className={styles.leaderboardRight}>
                     <div className={styles.statBadge}>
                       <span className={styles.statBadgeVal}>{item.playCount}x</span>
@@ -639,11 +664,7 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
                       <span className={styles.statBadgeLabel}>Time</span>
                     </div>
                     <div className={styles.openIndicator}>
-                      {isOpening ? (
-                        <Loader2 size={18} className={styles.spin} />
-                      ) : (
-                        <PlayCircle size={18} className={styles.openIcon} />
-                      )}
+                      <PlayCircle size={18} className={styles.openIcon} />
                     </div>
                   </div>
                 </div>
@@ -666,25 +687,29 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
 
       <div className={styles.bottomSpacer} />
 
-      {pdfViewerUrl && (
-        <PdfViewer
-          url={pdfViewerUrl}
-          name={pdfViewerName}
-          tab={pdfViewerTab}
-          initialSecondsPlayed={pdfViewerTab?.attributes?.secondsPlayed || 0}
-          onClose={handleClosePdfViewer}
-        />
-      )}
+      <Presence>
+        {pdfViewerUrl && (
+          <PdfViewer
+            url={pdfViewerUrl}
+            name={pdfViewerName}
+            tab={pdfViewerTab}
+            initialSecondsPlayed={pdfViewerTab?.attributes?.secondsPlayed || 0}
+            onClose={handleClosePdfViewer}
+          />
+        )}
+      </Presence>
 
-      {gpViewerData && (
-        <GpViewer
-          data={gpViewerData}
-          name={gpViewerName}
-          tab={gpViewerTab}
-          initialSecondsPlayed={gpViewerTab?.attributes?.secondsPlayed || 0}
-          onClose={handleCloseGpViewer}
-        />
-      )}
+      <Presence>
+        {gpViewerData && (
+          <GpViewer
+            data={gpViewerData}
+            name={gpViewerName}
+            tab={gpViewerTab}
+            initialSecondsPlayed={gpViewerTab?.attributes?.secondsPlayed || 0}
+            onClose={handleCloseGpViewer}
+          />
+        )}
+      </Presence>
     </div>
   )
 }
