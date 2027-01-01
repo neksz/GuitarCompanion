@@ -722,6 +722,10 @@ input[type='checkbox'] {
     opacity var(--dur-base) ease;
 }
 
+tbody:has(.tab-row-opening) .tab-row {
+  pointer-events: none;
+}
+
 /* While one tab opens, the rest step back */
 tbody:has(.tab-row-opening) .tab-row:not(.tab-row-opening) {
   opacity: 0.45;

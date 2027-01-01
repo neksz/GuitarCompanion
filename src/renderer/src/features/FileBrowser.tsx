@@ -12,8 +12,25 @@ import { DarkSelect, DarkMultiSelect } from '../components/DarkSelect'
 import { getDarkSelectStyles } from '../components/darkSelectStyles'
 import { TabContextMenu } from '../components/TabContextMenu'
 import { Presence } from '../components/Presence'
-import { PluckedString, ScreenPending, StrumLoader } from '../components/PluckedString'
+import { ScreenPending, StrumLoader } from '../components/PluckedString'
 import { useListFlip } from '../utils/useListFlip'
+import { getFileType } from '../utils/fileType'
+import { TabRow, TabRowActions } from './TabRow'
+
+/** Rows added at a time as the list is scrolled */
+const PAGE_SIZE = 60
+
+/** Keeps the objects of tabs that did not change, so their rows do not render again after a reload */
+const reuseUnchanged = (previous: IGuitarTab[], next: IGuitarTab[]): IGuitarTab[] => {
+  const byId = new Map(previous.map((t) => [t.id, t]))
+  return next.map((tab) => {
+    const old = byId.get(tab.id)
+    return old && JSON.stringify(old) === JSON.stringify(tab) ? old : tab
+  })
+}
+
+const toggleIn = (list: string[], value: string): string[] =>
+  list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
 
 interface FileBrowserProps {
   searchQuery?: string
@@ -21,36 +38,6 @@ interface FileBrowserProps {
   onOpenSidebar?: () => void
   onSearch?: (query: string) => void
   refreshTrigger?: number
-}
-
-const getFileType = (filename: string): 'pdf' | 'gp' | 'txt' | 'other' => {
-  const lower = filename.toLowerCase()
-  if (lower.endsWith('.pdf')) return 'pdf'
-  if (
-    lower.endsWith('.gp3') ||
-    lower.endsWith('.gp4') ||
-    lower.endsWith('.gp5') ||
-    lower.endsWith('.gpx') ||
-    lower.endsWith('.gp')
-  )
-    return 'gp'
-  if (lower.endsWith('.txt')) return 'txt'
-  return 'other'
-}
-
-const getFileIcon = (filename: string): React.JSX.Element => {
-  const type = getFileType(filename)
-  switch (type) {
-    case 'pdf':
-      return <Icons.FileText size={20} />
-    case 'gp':
-      // Use FileAudio or Music as a proxy for Guitar Pro files
-      return <Icons.FileAudio size={20} />
-    case 'txt':
-      return <Icons.FileText size={20} /> // Or maybe a different icon if we had one, but FileText is fine
-    default:
-      return <Icons.File size={20} />
-  }
 }
 
 export const FileBrowser: React.FC<FileBrowserProps> = ({
@@ -222,7 +209,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       if (showSpinner) setLoading(true)
       const files = await api.getFiles()
       const normalizedFiles = normalizeTabTunings(files)
-      setTabs(normalizedFiles)
+      setTabs((prev) => reuseUnchanged(prev, normalizedFiles))
       return normalizedFiles
     } catch (e) {
       console.error(e)
@@ -1008,7 +995,27 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   ])
 
   const filteredTabs = filteredAndSortedTabs
-  const listRef = useListFlip(filteredTabs.map((t) => t.id))
+
+  // Long libraries are rendered as they are scrolled, not all up front
+  const [rowLimit, setRowLimit] = useState(PAGE_SIZE)
+  const shownTabs = filteredTabs.length > rowLimit ? filteredTabs.slice(0, rowLimit) : filteredTabs
+  const hasMoreRows = shownTabs.length < filteredTabs.length
+  const moreRowsRef = React.useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const sentinel = moreRowsRef.current
+    if (!hasMoreRows || !sentinel) return
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setRowLimit((n) => n + PAGE_SIZE)
+      },
+      { root: containerRef.current, rootMargin: '1200px 0px' }
+    )
+    observer.observe(sentinel)
+    return () => observer.disconnect()
+    // rowLimit: observe again after each batch, in case the sentinel is still in range
+  }, [hasMoreRows, rowLimit, loading])
+
+  const listRef = useListFlip(shownTabs.map((t) => t.id))
 
   const activeFilterCount =
     selectedStatuses.length +
@@ -1026,29 +1033,6 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   }
 
   const [isDragging, setIsDragging] = useState(false)
-
-  const formatPlayDuration = (totalSeconds?: number): string | null => {
-    if (!totalSeconds || totalSeconds <= 0) return null
-    const hours = Math.floor(totalSeconds / 3600)
-    const minutes = Math.floor((totalSeconds % 3600) / 60)
-    const seconds = totalSeconds % 60
-    if (hours > 0) return `${hours}h ${minutes}m`
-    if (minutes > 0) return `${minutes}m ${seconds}s`
-    return `${seconds}s`
-  }
-
-  const formatDate = (dateString?: string): string => {
-    if (!dateString) return ''
-    try {
-      return new Date(dateString).toLocaleDateString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric'
-      })
-    } catch {
-      return ''
-    }
-  }
 
   // Global Drag and Drop Handlers
   useEffect(() => {
@@ -1116,6 +1100,45 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       setCurrentUploadIndex(0)
     }
   }
+
+  // Rows keep one set of handlers for life, which call whatever the latest render defined
+  const latestActions = React.useRef<TabRowActions | null>(null)
+  useEffect(() => {
+    latestActions.current = {
+      press: (tab) => {
+        if (isLongPressActiveRef.current) {
+          isLongPressActiveRef.current = false
+          return
+        }
+        if (!openingTabId) handleOpen(tab)
+      },
+      contextMenu: handleTabContextMenu,
+      touchStart: handleTouchStart,
+      touchMove: handleTouchMove,
+      touchEnd: handleTouchEnd,
+      toggleFavorite: handleToggleFavorite,
+      download: handleDownload,
+      edit: handleEditClick,
+      remove: handleDeleteClick,
+      toggleCapo: (capo) => setCapoFilter((prev) => (prev === capo ? '' : capo)),
+      toggleTag: (tag) => setSelectedTags((prev) => toggleIn(prev, tag)),
+      toggleStatus: (status) => setSelectedStatuses((prev) => toggleIn(prev, status))
+    }
+  })
+  const [rowActions] = useState<TabRowActions>(() => ({
+    press: (tab) => latestActions.current?.press(tab),
+    contextMenu: (e, tab) => latestActions.current?.contextMenu(e, tab),
+    touchStart: (e, tab) => latestActions.current?.touchStart(e, tab),
+    touchMove: (e) => latestActions.current?.touchMove(e),
+    touchEnd: (e) => latestActions.current?.touchEnd(e),
+    toggleFavorite: (e, tab) => latestActions.current?.toggleFavorite(e, tab),
+    download: (e, tab) => latestActions.current?.download(e, tab),
+    edit: (e, tab) => latestActions.current?.edit(e, tab),
+    remove: (e, tab) => latestActions.current?.remove(e, tab),
+    toggleCapo: (capo) => latestActions.current?.toggleCapo(capo),
+    toggleTag: (tag) => latestActions.current?.toggleTag(tag),
+    toggleStatus: (status) => latestActions.current?.toggleStatus(status)
+  }))
 
   if (loading)
     return (
@@ -1735,583 +1758,21 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               </thead>
 
               <tbody ref={listRef}>
-                {filteredTabs.map((tab) => (
-                  <tr
+                {shownTabs.map((tab) => (
+                  <TabRow
                     key={tab.id}
-                    data-flip-id={tab.id}
-                    className={`tab-row ${openingTabId === tab.id ? 'tab-row-opening' : ''}`}
-                    style={{
-                      borderBottom: '1px solid #2b2b36',
-                      cursor: openingTabId === tab.id ? 'default' : 'pointer',
-                      pointerEvents: openingTabId ? 'none' : 'auto',
-                      WebkitTouchCallout: 'none',
-                      userSelect: 'none'
-                    }}
-                    onClick={() => {
-                      if (isLongPressActiveRef.current) {
-                        isLongPressActiveRef.current = false
-                        return
-                      }
-                      if (!openingTabId) {
-                        handleOpen(tab)
-                      }
-                    }}
-                    onContextMenu={(e) => handleTabContextMenu(e, tab)}
-                    onTouchStart={(e) => handleTouchStart(e, tab)}
-                    onTouchMove={handleTouchMove}
-                    onTouchEnd={handleTouchEnd}
-                    onTouchCancel={handleTouchEnd}
-                    title={
-                      openingTabId === tab.id
-                        ? 'Opening tab...'
-                        : 'Click to open (or hold / right-click for options)'
-                    }
-                  >
-                    <td
-                      className="cell-main"
-                      style={{
-                        padding: '14px 16px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: 12
-                      }}
-                    >
-                      <div
-                        style={{
-                          width: 36,
-                          height: 36,
-                          borderRadius: 8,
-                          background:
-                            openingTabId === tab.id
-                              ? 'rgba(187, 134, 252, 0.2)'
-                              : 'rgba(187, 134, 252, 0.1)',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          color: '#bb86fc',
-                          flexShrink: 0
-                        }}
-                      >
-                        {getFileIcon(tab.name)}
-                      </div>
-                      {openingTabId === tab.id && <PluckedString className="row-string" />}
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          flex: 1,
-                          minWidth: 0,
-                          gap: 3
-                        }}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                            minWidth: 0
-                          }}
-                        >
-                          <span
-                            className="tab-name"
-                            style={{
-                              fontWeight: 500,
-                              fontSize: 14,
-                              whiteSpace: 'nowrap',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis'
-                            }}
-                          >
-                            {tab.attributes?.displayName || tab.name}
-                          </span>
-                          {tab.attributes?.tempo && tab.attributes.tempo > 0 ? (
-                            <span
-                              className="tempo-inline-text"
-                              style={{
-                                fontSize: 12,
-                                fontWeight: 400,
-                                color: '#8e8ea0',
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: 3,
-                                flexShrink: 0,
-                                letterSpacing: '0.01em'
-                              }}
-                              title={`Tempo: ${tab.attributes.tempo} BPM`}
-                            >
-                              <span style={{ fontSize: 13, color: '#bb86fc', lineHeight: 1 }}>
-                                ♩
-                              </span>
-                              <span>{tab.attributes.tempo} BPM</span>
-                            </span>
-                          ) : null}
-                        </div>
-
-                        {((tab.attributes?.capo && tab.attributes.capo > 0) ||
-                          (tab.attributes?.tags && tab.attributes.tags.length > 0)) && (
-                          <div
-                            className="desktop-only-inline-badges"
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 6,
-                              flexWrap: 'wrap',
-                              marginTop: 2
-                            }}
-                          >
-                            {tab.attributes?.capo && tab.attributes.capo > 0
-                              ? (() => {
-                                  const isCapoFiltered = capoFilter === String(tab.attributes.capo)
-                                  return (
-                                    <span
-                                      className="table-badge capo-badge"
-                                      onClick={(e) => {
-                                        e.stopPropagation()
-                                        setCapoFilter((prev) =>
-                                          prev === String(tab.attributes.capo)
-                                            ? ''
-                                            : String(tab.attributes.capo)
-                                        )
-                                      }}
-                                      title={
-                                        isCapoFiltered
-                                          ? 'Remove Capo filter'
-                                          : `Filter by Capo ${tab.attributes.capo}`
-                                      }
-                                      style={{
-                                        cursor: 'pointer',
-                                        ...(isCapoFiltered
-                                          ? {
-                                              borderColor: '#bb86fc',
-                                              color: '#bb86fc',
-                                              background: 'rgba(187, 134, 252, 0.2)',
-                                              boxShadow: '0 0 6px rgba(187, 134, 252, 0.4)'
-                                            }
-                                          : {})
-                                      }}
-                                    >
-                                      Capo {tab.attributes.capo}
-                                    </span>
-                                  )
-                                })()
-                              : null}
-                            {tab.attributes?.tags?.map((tagName: string) => {
-                              const tagColor = getTagColor(
-                                tagName,
-                                tab.attributes?.tagColors?.[tagName]
-                              )
-                              const isFiltered = selectedTags.includes(tagName)
-                              return (
-                                <span
-                                  key={tagName}
-                                  className="table-badge tag-badge"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setSelectedTags((prev) =>
-                                      prev.includes(tagName)
-                                        ? prev.filter((t) => t !== tagName)
-                                        : [...prev, tagName]
-                                    )
-                                  }}
-                                  title={
-                                    isFiltered
-                                      ? `Remove filter "${tagName}"`
-                                      : `Filter by tag "${tagName}"`
-                                  }
-                                  style={{
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: 4,
-                                    padding: '2px 7px',
-                                    borderRadius: 10,
-                                    fontSize: 11,
-                                    fontWeight: 500,
-                                    backgroundColor: tagColor.bg,
-                                    border: `1px solid ${isFiltered ? '#fff' : tagColor.border}`,
-                                    color: tagColor.color,
-                                    boxShadow: isFiltered ? `0 0 6px ${tagColor.color}` : 'none'
-                                  }}
-                                >
-                                  <span
-                                    style={{
-                                      width: 5,
-                                      height: 5,
-                                      borderRadius: '50%',
-                                      backgroundColor: tagColor.color
-                                    }}
-                                  />
-                                  {tagName}
-                                </span>
-                              )
-                            })}
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        className={`icon-btn ghost tab-favorite-btn ${tab.attributes?.isFavorite ? 'favorited' : ''}`}
-                        onClick={(e) => handleToggleFavorite(e, tab)}
-                        aria-pressed={!!tab.attributes?.isFavorite}
-                        aria-label={
-                          tab.attributes?.isFavorite ? 'Remove from favorites' : 'Add to favorites'
-                        }
-                      >
-                        <Icons.Star
-                          size={18}
-                          fill={tab.attributes?.isFavorite ? '#ffb74d' : 'transparent'}
-                        />
-                      </button>
-                    </td>
-
-                    <td
-                      className="desktop-only"
-                      title={tab.attributes?.tuning || 'Standard'}
-                      style={{
-                        padding: '14px 16px',
-                        color: '#888',
-                        fontSize: 13,
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        maxWidth: 150
-                      }}
-                    >
-                      {tab.attributes?.tuning || 'Standard'}
-                    </td>
-
-                    <td
-                      className="desktop-only"
-                      style={{
-                        padding: '10px 16px',
-                        whiteSpace: 'nowrap',
-                        verticalAlign: 'middle'
-                      }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: 3,
-                          justifyContent: 'center'
-                        }}
-                      >
-                        {/* Status Tag */}
-                        {tab.attributes?.status && tab.attributes.status !== 'None'
-                          ? (() => {
-                              const status = tab.attributes.status
-                              const isFiltered = selectedStatuses.includes(status)
-                              return (
-                                <div>
-                                  <span
-                                    className="status-badge"
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      setSelectedStatuses((prev) =>
-                                        prev.includes(status)
-                                          ? prev.filter((s) => s !== status)
-                                          : [...prev, status]
-                                      )
-                                    }}
-                                    title={
-                                      isFiltered
-                                        ? `Remove filter "${status}"`
-                                        : `Filter by status "${status}"`
-                                    }
-                                    style={{
-                                      display: 'inline-block',
-                                      padding: '2px 8px',
-                                      borderRadius: 4,
-                                      fontSize: 10,
-                                      fontWeight: 600,
-                                      background:
-                                        status === 'Learned'
-                                          ? 'rgba(76, 175, 80, 0.18)'
-                                          : status === 'Learning'
-                                            ? 'rgba(255, 193, 7, 0.18)'
-                                            : 'rgba(255, 255, 255, 0.08)',
-                                      color:
-                                        status === 'Learned'
-                                          ? '#4caf50'
-                                          : status === 'Learning'
-                                            ? '#ffc107'
-                                            : '#aaa',
-                                      border: isFiltered
-                                        ? `1px solid ${status === 'Learned' ? '#4caf50' : status === 'Learning' ? '#ffc107' : '#aaa'}`
-                                        : '1px solid transparent',
-                                      boxShadow: isFiltered
-                                        ? `0 0 6px ${status === 'Learned' ? 'rgba(76, 175, 80, 0.4)' : status === 'Learning' ? 'rgba(255, 193, 7, 0.4)' : 'rgba(255, 255, 255, 0.2)'}`
-                                        : 'none'
-                                    }}
-                                  >
-                                    {status}
-                                  </span>
-                                </div>
-                              )
-                            })()
-                          : null}
-
-                        {/* Practice Time: ALWAYS shown when > 0 */}
-                        {tab.attributes?.secondsPlayed && tab.attributes.secondsPlayed > 0 ? (
-                          <div
-                            style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 4,
-                              fontSize: 12,
-                              color: '#9e9eb0'
-                            }}
-                            title={`Total practice time: ${formatPlayDuration(tab.attributes.secondsPlayed)}`}
-                          >
-                            <Icons.Clock size={12} style={{ color: '#bb86fc', flexShrink: 0 }} />
-                            <span>{formatPlayDuration(tab.attributes.secondsPlayed)}</span>
-                            {sortMode === 'played' && (tab.attributes?.timesPlayed || 0) > 0 && (
-                              <span style={{ color: '#666', fontSize: 11 }}>
-                                ({tab.attributes.timesPlayed}x)
-                              </span>
-                            )}
-                          </div>
-                        ) : null}
-
-                        {/* Secondary info (Viewed / Added / Plays) - independent of practice time */}
-                        {sortMode === 'created' && tab.attributes?.createdAt ? (
-                          <div style={{ fontSize: 11, color: '#777' }}>
-                            Added {formatDate(tab.attributes.createdAt)}
-                          </div>
-                        ) : sortMode === 'played' &&
-                          (tab.attributes?.timesPlayed || 0) > 0 &&
-                          !(tab.attributes?.secondsPlayed && tab.attributes.secondsPlayed > 0) ? (
-                          <div style={{ fontSize: 12, color: '#888' }}>
-                            {tab.attributes.timesPlayed} play
-                            {tab.attributes.timesPlayed !== 1 ? 's' : ''}
-                          </div>
-                        ) : tab.attributes?.lastAccessed ? (
-                          <div style={{ fontSize: 11, color: '#777' }}>
-                            Viewed {formatDate(tab.attributes.lastAccessed)}
-                          </div>
-                        ) : (!tab.attributes?.status || tab.attributes.status === 'None') &&
-                          (!tab.attributes?.secondsPlayed || tab.attributes.secondsPlayed <= 0) ? (
-                          <span style={{ color: '#555', fontSize: 13 }}>-</span>
-                        ) : null}
-                      </div>
-                    </td>
-
-                    <td
-                      className="cell-actions"
-                      style={{ padding: '14px 16px', textAlign: 'right', whiteSpace: 'nowrap' }}
-                    >
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'flex-end',
-                          gap: 4
-                        }}
-                      >
-                        <button
-                          type="button"
-                          className="icon-btn ghost tab-download-btn"
-                          onClick={(e) => handleDownload(e, tab)}
-                          title="Download Tab"
-                          aria-label="Download tab"
-                        >
-                          <Icons.Download size={18} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn ghost tab-edit-btn"
-                          onClick={(e) => handleEditClick(e, tab)}
-                          title="Edit Details"
-                          aria-label="Edit details"
-                        >
-                          <Icons.Edit size={18} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn ghost tab-delete-btn"
-                          onClick={(e) => handleDeleteClick(e, tab)}
-                          title="Delete Tab"
-                          aria-label="Delete tab"
-                        >
-                          <Icons.Trash2 size={18} />
-                        </button>
-                        <button
-                          type="button"
-                          className="icon-btn ghost tab-more-btn"
-                          onClick={(e) => {
-                            e.stopPropagation()
-                            setContextMenu({
-                              tab,
-                              x: e.clientX,
-                              y: e.clientY
-                            })
-                          }}
-                          title="Quick Options"
-                          aria-label="More options"
-                        >
-                          <Icons.MoreVertical size={18} />
-                        </button>
-                      </div>
-                    </td>
-
-                    <td className="cell-metadata mobile-only">
-                      <div className="metadata-row">
-                        {/* Tag chips */}
-                        {tab.attributes?.tags?.map((tagName: string) => {
-                          const tagColor = getTagColor(
-                            tagName,
-                            tab.attributes?.tagColors?.[tagName]
-                          )
-                          const isFiltered = selectedTags.includes(tagName)
-                          return (
-                            <span
-                              key={tagName}
-                              className="metadata-chip tag-chip"
-                              onClick={(e) => {
-                                e.stopPropagation()
-                                setSelectedTags((prev) =>
-                                  prev.includes(tagName)
-                                    ? prev.filter((t) => t !== tagName)
-                                    : [...prev, tagName]
-                                )
-                              }}
-                              style={{
-                                backgroundColor: tagColor.bg,
-                                borderColor: isFiltered ? '#fff' : tagColor.border,
-                                color: tagColor.color
-                              }}
-                            >
-                              <span
-                                style={{
-                                  width: 5,
-                                  height: 5,
-                                  borderRadius: '50%',
-                                  backgroundColor: tagColor.color
-                                }}
-                              />
-                              {tagName}
-                            </span>
-                          )
-                        })}
-
-                        {/* Capo chip - only when > 0 */}
-                        {tab.attributes?.capo && tab.attributes.capo > 0
-                          ? (() => {
-                              const isCapoFiltered = capoFilter === String(tab.attributes.capo)
-                              return (
-                                <span
-                                  className="metadata-chip capo-chip"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setCapoFilter((prev) =>
-                                      prev === String(tab.attributes.capo)
-                                        ? ''
-                                        : String(tab.attributes.capo)
-                                    )
-                                  }}
-                                  title={
-                                    isCapoFiltered
-                                      ? 'Remove Capo filter'
-                                      : `Filter by Capo ${tab.attributes.capo}`
-                                  }
-                                  style={{
-                                    cursor: 'pointer',
-                                    ...(isCapoFiltered
-                                      ? {
-                                          borderColor: '#bb86fc',
-                                          color: '#bb86fc',
-                                          background: 'rgba(187, 134, 252, 0.2)',
-                                          boxShadow: '0 0 6px rgba(187, 134, 252, 0.4)'
-                                        }
-                                      : {})
-                                  }}
-                                >
-                                  Capo {tab.attributes.capo}
-                                </span>
-                              )
-                            })()
-                          : null}
-
-                        {/* Tempo chip - only when > 0 */}
-                        {tab.attributes?.tempo && tab.attributes.tempo > 0 ? (
-                          <span className="metadata-chip tempo-chip">
-                            ♩ {tab.attributes.tempo} BPM
-                          </span>
-                        ) : null}
-
-                        {/* Practice time chip - ALWAYS when > 0 */}
-                        {tab.attributes?.secondsPlayed && tab.attributes.secondsPlayed > 0 ? (
-                          <span className="metadata-chip time-chip">
-                            <Icons.Clock size={11} style={{ color: '#bb86fc', flexShrink: 0 }} />
-                            {formatPlayDuration(tab.attributes.secondsPlayed)}
-                          </span>
-                        ) : null}
-
-                        {/* Viewed date chip */}
-                        {tab.attributes?.lastAccessed && (
-                          <span className="metadata-chip date-chip">
-                            Viewed {formatDate(tab.attributes.lastAccessed)}
-                          </span>
-                        )}
-
-                        {/* Status badge chip */}
-                        {tab.attributes?.status && tab.attributes.status !== 'None'
-                          ? (() => {
-                              const status = tab.attributes.status
-                              const isFiltered = selectedStatuses.includes(status)
-                              return (
-                                <span
-                                  className="status-badge"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    setSelectedStatuses((prev) =>
-                                      prev.includes(status)
-                                        ? prev.filter((s) => s !== status)
-                                        : [...prev, status]
-                                    )
-                                  }}
-                                  title={
-                                    isFiltered
-                                      ? `Remove filter "${status}"`
-                                      : `Filter by status "${status}"`
-                                  }
-                                  style={{
-                                    cursor: 'pointer',
-                                    padding: '2px 7px',
-                                    borderRadius: 5,
-                                    fontSize: 10,
-                                    fontWeight: 600,
-                                    background:
-                                      status === 'Learned'
-                                        ? 'rgba(76, 175, 80, 0.2)'
-                                        : status === 'Learning'
-                                          ? 'rgba(255, 193, 7, 0.2)'
-                                          : 'rgba(255, 255, 255, 0.1)',
-                                    color:
-                                      status === 'Learned'
-                                        ? '#4caf50'
-                                        : status === 'Learning'
-                                          ? '#ffc107'
-                                          : '#aaa',
-                                    border: isFiltered
-                                      ? `1px solid ${status === 'Learned' ? '#4caf50' : status === 'Learning' ? '#ffc107' : '#aaa'}`
-                                      : '1px solid transparent',
-                                    boxShadow: isFiltered
-                                      ? `0 0 6px ${status === 'Learned' ? 'rgba(76, 175, 80, 0.4)' : status === 'Learning' ? 'rgba(255, 193, 7, 0.4)' : 'rgba(255, 255, 255, 0.2)'}`
-                                      : 'none'
-                                  }}
-                                >
-                                  {status}
-                                </span>
-                              )
-                            })()
-                          : null}
-                      </div>
-                    </td>
-                  </tr>
+                    tab={tab}
+                    opening={openingTabId === tab.id}
+                    sortMode={sortMode}
+                    capoFilter={capoFilter}
+                    selectedTags={selectedTags}
+                    selectedStatuses={selectedStatuses}
+                    actions={rowActions}
+                  />
                 ))}
               </tbody>
             </table>
+            {hasMoreRows && <div ref={moreRowsRef} style={{ height: 1 }} />}
           </div>
         )}
 
