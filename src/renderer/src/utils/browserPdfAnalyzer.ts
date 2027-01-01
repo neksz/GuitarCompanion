@@ -57,12 +57,14 @@ export async function analyzePdfInBrowser(file: File): Promise<BrowserPdfAnalysi
     previewBase64: null
   }
 
+  let loadingTask: pdfjsLib.PDFDocumentLoadingTask | null = null
   try {
     // Read file as ArrayBuffer
     const arrayBuffer = await file.arrayBuffer()
 
     // Load PDF document
-    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
+    loadingTask = pdfjsLib.getDocument({ data: arrayBuffer })
+    const pdf = await loadingTask.promise
 
     // Extract text from first page
     const page = await pdf.getPage(1)
@@ -107,6 +109,8 @@ export async function analyzePdfInBrowser(file: File): Promise<BrowserPdfAnalysi
     )
   } catch (error) {
     console.error('[Browser PDF Analyzer] Error:', error)
+  } finally {
+    loadingTask?.destroy().catch(() => {}) // stops its web worker
   }
 
   return result

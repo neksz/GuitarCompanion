@@ -1,9 +1,12 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { Login } from './components/Login'
 import { Sidebar } from './components/Sidebar'
+import { BottomNav } from './components/BottomNav'
+import { Presence } from './components/Presence'
+import { ScreenPending, Loader } from './components/Loader'
 import { FileBrowser } from './features/FileBrowser'
-import { StatisticsPage } from './features/StatisticsPage'
+import { StatisticsPage } from './features/lazyScreens'
 import { SettingsModal } from './features/SettingsModal'
 import { MetronomeModal } from './features/MetronomeModal'
 import { useMetronomeStore } from './utils/useMetronomeStore'
@@ -83,7 +86,9 @@ const MainLayout: React.FC = () => {
         }}
       >
         {activeCategory === 'statistics' ? (
-          <StatisticsPage onOpenSidebar={() => setIsSidebarOpen(true)} />
+          <Suspense fallback={<ScreenPending />}>
+            <StatisticsPage onOpenSidebar={() => setIsSidebarOpen(true)} />
+          </Suspense>
         ) : (
           <FileBrowser
             searchQuery={searchQuery}
@@ -95,35 +100,29 @@ const MainLayout: React.FC = () => {
         )}
       </main>
 
-      {isSettingsOpen && (
-        <React.Suspense fallback={null}>
+      <BottomNav
+        activeTab={activeCategory}
+        setActiveTab={setActiveCategory}
+        onMetronome={() => useMetronomeStore.getState().open()}
+      />
+
+      <Presence>
+        {isSettingsOpen && (
           <SettingsModal
             onClose={() => setIsSettingsOpen(false)}
             onSave={() => {
               setSettingsVersion((v) => v + 1)
             }}
           />
-        </React.Suspense>
-      )}
+        )}
+      </Presence>
 
       <MetronomeModal />
 
-      {isSidebarOpen && (
-        <div
-          className="sidebar-overlay"
-          onClick={() => setIsSidebarOpen(false)}
-          style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            background: 'rgba(0,0,0,0.5)',
-            zIndex: 950,
-            display: 'none' // This logic seems flawed in original code if it depends on css media queries
-          }}
-        />
-      )}
+      <div
+        className={`sidebar-overlay ${isSidebarOpen ? 'visible' : ''}`}
+        onClick={() => setIsSidebarOpen(false)}
+      />
     </div>
   )
 }
@@ -135,7 +134,7 @@ const AppContent: React.FC = () => {
     return (
       <div
         style={{
-          height: '100vh',
+          height: '100%',
           background: '#0f0f13',
           display: 'flex',
           alignItems: 'center',
@@ -143,7 +142,7 @@ const AppContent: React.FC = () => {
           color: '#fff'
         }}
       >
-        Loading...
+        <Loader label="Tuning up" />
       </div>
     )
   }

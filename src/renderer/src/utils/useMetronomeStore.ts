@@ -37,6 +37,8 @@ export interface MetronomeStore extends MetronomeState {
   isOpen: boolean
   isPlaying: boolean
   currentBeat: number
+  /** Beats since start. Unlike currentBeat it never wraps, so the pendulum can alternate. */
+  beatCount: number
   tapHistory: number[]
   overrideBpm: number | null
 
@@ -88,13 +90,14 @@ export const useMetronomeStore = create<MetronomeStore>((set, get) => {
   }))
 
   engine.setOnBeat((beatIndex) => {
-    set({ currentBeat: beatIndex })
+    set((s) => ({ currentBeat: beatIndex, beatCount: s.beatCount + 1 }))
   })
 
   return {
     isOpen: false,
     isPlaying: false,
     currentBeat: -1,
+    beatCount: 0,
     tapHistory: [],
     overrideBpm: null,
 
@@ -151,7 +154,7 @@ export const useMetronomeStore = create<MetronomeStore>((set, get) => {
     start: async (customBpm?: number): Promise<void> => {
       const override =
         customBpm !== undefined ? Math.min(300, Math.max(30, Math.round(customBpm))) : null
-      set({ isPlaying: true, currentBeat: 0, overrideBpm: override })
+      set({ isPlaying: true, currentBeat: 0, beatCount: 0, overrideBpm: override })
       await engine.start()
     },
 

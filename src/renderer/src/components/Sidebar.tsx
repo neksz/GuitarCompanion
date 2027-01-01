@@ -2,6 +2,7 @@ import React from 'react'
 import { Music, Star, BookOpen, BarChart3, LogOut } from 'lucide-react'
 import { Icons } from './Icons'
 import { useAuth } from '../context/AuthContext'
+import { SelectionThumb } from './SelectionThumb'
 import styles from './Sidebar.module.css'
 
 interface SidebarProps {
@@ -44,36 +45,41 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </div>
 
-      <nav className={styles.nav}>
+      <nav className={`${styles.nav} has-thumb`} aria-label="Main">
+        <SelectionThumb value={activeTab} />
         {navItems.map((item) => (
-          <div
+          <button
             key={item.id}
+            type="button"
             className={`${styles.navItem} ${activeTab === item.id ? styles.active : ''}`}
+            data-active={activeTab === item.id}
+            aria-current={activeTab === item.id ? 'page' : undefined}
             onClick={() => setActiveTab(item.id)}
           >
             <item.icon size={18} />
             <span>{item.label}</span>
-          </div>
+          </button>
         ))}
       </nav>
 
       <div className={styles.footer}>
-        <div
+        <button
+          type="button"
           className={styles.navItem}
           onClick={() => onMetronome && onMetronome()}
           title="Open Metronome (M)"
         >
           <Icons.Metronome size={18} />
           <span>Metronome</span>
-        </div>
-        <div className={styles.navItem} onClick={() => onSettings && onSettings()}>
+        </button>
+        <button type="button" className={styles.navItem} onClick={() => onSettings && onSettings()}>
           <Icons.Settings size={18} />
           <span>Settings</span>
-        </div>
-        <div className={styles.navItem} onClick={() => logout()}>
+        </button>
+        <button type="button" className={styles.navItem} onClick={() => logout()}>
           <LogOut size={18} />
           <span>Sign Out</span>
-        </div>
+        </button>
       </div>
     </div>
   )

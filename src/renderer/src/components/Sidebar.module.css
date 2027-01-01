@@ -1,11 +1,14 @@
 .sidebar {
   width: 250px;
   background: #1e1e24;
-  height: 100vh;
+  height: 100%;
+  padding-left: env(safe-area-inset-left, 0px);
   display: flex;
   flex-direction: column;
   border-right: 1px solid #333;
-  transition: transform 0.3s ease;
+  transition:
+    transform var(--dur-slow) var(--ease-out),
+    visibility 0s;
   z-index: 1000;
 }
 
@@ -53,17 +56,27 @@
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
+  min-height: 44px;
   padding: 10px 15px;
+  background: none;
+  border: none;
+  font: inherit;
+  text-align: left;
   color: #aaa;
   cursor: pointer;
   border-radius: 6px;
-  transition: all 0.2s;
-  margin-bottom: 5px;
+  transition:
+    color var(--dur-fast) ease,
+    background var(--dur-fast) ease;
+  margin-bottom: 4px;
 }
 
-.navItem:hover {
-  background: #2b2b36;
-  color: #fff;
+@media (hover: hover) {
+  .navItem:hover {
+    background: #2b2b36;
+    color: #fff;
+  }
 }
 
 .navItem.active {
@@ -90,16 +103,32 @@
     position: fixed;
     left: 0;
     top: 0;
+    width: min(280px, 84vw);
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    overflow-y: auto;
     transform: translateX(-100%);
-    box-shadow: 5px 0 15px rgba(0, 0, 0, 0.5);
+    visibility: hidden;
+    transition:
+      transform var(--dur-slow) var(--ease-out),
+      visibility 0s var(--dur-slow);
   }
 
   .sidebar.open {
     transform: translateX(0);
+    visibility: visible;
+    box-shadow: 5px 0 15px rgba(0, 0, 0, 0.5);
+    transition:
+      transform var(--dur-slow) var(--ease-out),
+      visibility 0s;
   }
 
   .closeButton {
-    display: block;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin: -8px;
   }
 
   .header {

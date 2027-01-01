@@ -1,42 +1,68 @@
 .container {
   display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100vh;
-  background: radial-gradient(circle at top right, #2a2a40, #0f0f13);
+  height: 100%;
+  overflow-y: auto;
+  padding: max(24px, env(safe-area-inset-top, 0px)) 16px max(24px, env(safe-area-inset-bottom, 0px));
+  background: #0f0f13;
   color: #fff;
   font-family: 'Inter', sans-serif;
 }
 
 .card {
-  background: rgba(255, 255, 255, 0.05);
-  backdrop-filter: blur(10px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 3rem;
-  border-radius: 24px;
   width: 100%;
-  max-width: 400px;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.3);
-  text-align: center;
+  max-width: 380px;
+  /* auto margins centre it, and still scroll from the top on short screens */
+  margin: auto;
+  animation: cardIn var(--dur-slow) var(--ease-out);
+}
+
+@keyframes cardIn {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.codeStep {
+  animation: stepIn var(--dur-slow) var(--ease-out);
+}
+
+@keyframes stepIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
 }
 
 .title {
-  font-size: 2rem;
-  margin-bottom: 0.5rem;
-  background: linear-gradient(90deg, #bb86fc, #03dac6);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.title svg {
+  flex-shrink: 0;
+  color: var(--accent);
 }
 
 .subtitle {
-  color: #aaa;
-  margin-bottom: 2rem;
+  margin: 8px 0 0;
+  color: #a6a6b4;
+  line-height: 1.5;
+}
+
+.strings {
+  margin: 28px 0;
 }
 
 .form {
   display: flex;
   flex-direction: column;
-  gap: 1.5rem;
+  gap: 1.25rem;
 }
 
 .inputGroup {
@@ -45,16 +71,16 @@
 
 .label {
   display: block;
-  font-size: 0.8rem;
-  color: #888;
+  font-size: 0.875rem;
+  color: #c9c9d6;
   margin-bottom: 0.5rem;
 }
 
 .input {
   width: 100%;
   padding: 12px;
-  background: rgba(0, 0, 0, 0.2);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--surface);
+  border: 1px solid #444;
   border-radius: 8px;
   color: #fff;
   font-size: 1rem;
@@ -67,35 +93,62 @@
   border-color: #bb86fc;
 }
 
-.button {
-  background: linear-gradient(90deg, #bb86fc, #7c4dff);
-  border: none;
-  padding: 14px;
-  border-radius: 8px;
-  color: #fff;
+.form .button {
+  min-height: 48px;
   font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    transform 0.1s,
-    opacity 0.2s;
 }
 
-.button:hover {
-  opacity: 0.9;
+/* Busy rather than unavailable, so the label has to stay readable */
+.form .button:disabled {
+  opacity: 0.8;
 }
 
-.button:active {
-  transform: scale(0.98);
+.remember input {
+  margin: 0;
 }
 
-.button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
+.remember {
+  display: flex;
+  flex-direction: column;
+}
+
+.remember p {
+  margin: 0 0 0 30px;
+  font-size: 0.8125rem;
+  color: #a6a6b4;
 }
 
 .error {
-  color: #cf6679;
+  color: #ff8a80;
   font-size: 0.9rem;
   margin-top: 1rem;
+  animation: errorPluck 420ms var(--ease-out);
+}
+
+/* One damped wobble, like a muted string */
+@keyframes errorPluck {
+  0% {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+  25% {
+    opacity: 1;
+    transform: translateX(6px);
+  }
+  50% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(2px);
+  }
+}
+
+@media (max-height: 640px) {
+  .strings {
+    margin: 16px 0;
+  }
+
+  .form {
+    gap: 1rem;
+  }
 }

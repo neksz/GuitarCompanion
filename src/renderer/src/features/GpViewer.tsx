@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import * as alphaTab from '@coderline/alphatab'
-import { jsPDF } from 'jspdf'
 import {
   Play,
   Pause,
@@ -29,6 +28,13 @@ import {
 import { useWakeLock } from '../utils/useWakeLock'
 import { api as globalApi } from '../services/api'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
+import { SelectionThumb } from '../components/SelectionThumb'
+import { Loader } from '../components/Loader'
+import { useIsClosing, usePresence } from '../utils/usePresence'
+import { useSheetDrag } from '../utils/useSheetDrag'
+
+// A separate download, because only the web version's PDF export needs it
+const loadJsPdf = (): Promise<typeof import('jspdf')> => import('jspdf')
 
 interface GpViewerProps {
   data: ArrayBuffer | Uint8Array | string
@@ -326,7 +332,10 @@ export const GpViewer: React.FC<GpViewerProps> = ({
   // Display state
   const [zoom, setZoom] = useState<number>(1.0)
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false)
+  const closing = useIsClosing()
   const [isMobileToolsOpen, setIsMobileToolsOpen] = useState<boolean>(false)
+  const toolsSheet = usePresence(isMobileToolsOpen)
+  const sheetDrag = useSheetDrag(() => setIsMobileToolsOpen(false))
 
   // Stave / Notation Profile (defaults to 'tab' to disable pitch / standard notation staff)
   const [staveProfile, setStaveProfileState] = useState<StaveProfileMode>(() => {
@@ -376,6 +385,13 @@ export const GpViewer: React.FC<GpViewerProps> = ({
 
   // PDF Export Modal State & Handlers
   const [showExportModal, setShowExportModal] = useState<boolean>(false)
+  const exportModal = usePresence(showExportModal)
+
+  // Fetched while the tab is open, so exporting also works once the connection is gone
+  useEffect(() => {
+    if (!globalApi.savePdfFromHtml) loadJsPdf().catch(() => {}) // tried again on export
+  }, [])
+
   const [exportStaveProfile, setExportStaveProfile] = useState<StaveProfileMode>('tab')
   const [isExporting, setIsExporting] = useState<boolean>(false)
 
@@ -612,6 +628,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
         const canvases = Array.from(container.querySelectorAll('canvas'))
 
         if (canvases.length > 0) {
+          const { jsPDF } = await loadJsPdf()
           const doc = new jsPDF({
             unit: 'mm',
             format: 'a4',
@@ -722,13 +739,15 @@ export const GpViewer: React.FC<GpViewerProps> = ({
 
           setShowExportModal(false)
         } else {
-          console.warn('[GpViewer] No SVGs found in rendered score')
-          setShowExportModal(false)
+          throw new Error('The rendered score is empty')
         }
       }
     } catch (err) {
       console.error('[GpViewer] Direct PDF export failed:', err)
       setShowExportModal(false)
+      alert(
+        'Could not export this tab to PDF. Check your connection, reload the app and try again.'
+      )
     } finally {
       try {
         offscreenApi?.destroy()
@@ -1562,6 +1581,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
   }, [])
 
   const handleClose = useCallback((): void => {
+    if (closing) return // already animating out, don't record the session twice
     if (document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => {})
     }
@@ -1575,7 +1595,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
     useMetronomeStore.getState().stop()
     const elapsed = Math.max(1, sessionSecondsRef.current)
     onClose(elapsed)
-  }, [onClose])
+  }, [onClose, closing])
 
   // Keyboard Shortcuts
   useEffect(() => {
@@ -1815,7 +1835,11 @@ export const GpViewer: React.FC<GpViewerProps> = ({
   const progressRatio = totalTimeMs > 0 ? (currentTimeMs / totalTimeMs) * 100 : 0
 
   return (
-    <div ref={viewerContainerRef} className={`pdf-viewer-overlay gp-viewer-overlay ${colorMode}`}>
+    <div
+      ref={viewerContainerRef}
+      className={`pdf-viewer-overlay gp-viewer-overlay ${colorMode}`}
+      data-closing={closing || undefined}
+    >
       {/* Top Header Navigation Bar */}
       <header className="pdf-viewer-header">
         {/* Left Section: Title & Practice Timer */}
@@ -1884,9 +1908,11 @@ export const GpViewer: React.FC<GpViewerProps> = ({
               {/* Desktop Full Tool Controls */}
               <div className="pdf-desktop-tools">
                 {/* Notation / Stave Profile Selector (Pitch vs Tab) */}
-                <div className="pdf-tool-group" title="Notation View">
+                <div className="pdf-tool-group has-thumb" title="Notation View">
+                  <SelectionThumb value={staveProfile} />
                   <button
                     className={`pdf-tool-btn ${staveProfile === 'tab' ? 'active' : ''}`}
+                    data-active={staveProfile === 'tab'}
                     onClick={() => handleStaveProfileChange('tab')}
                     title="Tablature Only (Pitch Notation Disabled)"
                   >
@@ -1895,6 +1921,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                   </button>
                   <button
                     className={`pdf-tool-btn ${staveProfile === 'scoretab' ? 'active' : ''}`}
+                    data-active={staveProfile === 'scoretab'}
                     onClick={() => handleStaveProfileChange('scoretab')}
                     title="Standard Pitch Notation + Tablature"
                   >
@@ -1903,6 +1930,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                   </button>
                   <button
                     className={`pdf-tool-btn ${staveProfile === 'score' ? 'active' : ''}`}
+                    data-active={staveProfile === 'score'}
                     onClick={() => handleStaveProfileChange('score')}
                     title="Standard Pitch Notation Only"
                   >
@@ -1912,9 +1940,11 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                 </div>
 
                 {/* Reading Theme Selector */}
-                <div className="pdf-tool-group" title="Reading Theme">
+                <div className="pdf-tool-group has-thumb" title="Reading Theme">
+                  <SelectionThumb value={colorMode} />
                   <button
                     className={`pdf-tool-btn ${colorMode === 'default' ? 'active' : ''}`}
+                    data-active={colorMode === 'default'}
                     onClick={() => setColorMode('default')}
                     title="Standard White Paper"
                   >
@@ -1922,6 +1952,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                   </button>
                   <button
                     className={`pdf-tool-btn ${colorMode === 'dark' ? 'active' : ''}`}
+                    data-active={colorMode === 'dark'}
                     onClick={() => setColorMode('dark')}
                     title="Dark Stage Theme"
                   >
@@ -1929,6 +1960,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                   </button>
                   <button
                     className={`pdf-tool-btn ${colorMode === 'sepia' ? 'active' : ''}`}
+                    data-active={colorMode === 'sepia'}
                     onClick={() => setColorMode('sepia')}
                     title="Warm Sepia Paper"
                   >
@@ -2008,11 +2040,20 @@ export const GpViewer: React.FC<GpViewerProps> = ({
       </header>
 
       {/* Mobile Display Options Sheet Modal */}
-      {isMobileToolsOpen && !loading && !error && (
+      {toolsSheet.mounted && !loading && !error && (
         <>
-          <div className="pdf-mobile-tools-backdrop" onClick={() => setIsMobileToolsOpen(false)} />
-          <div className="pdf-mobile-tools-sheet">
-            <div className="pdf-mobile-sheet-header">
+          <div
+            className="pdf-mobile-tools-backdrop"
+            data-closing={toolsSheet.closing || undefined}
+            onClick={() => setIsMobileToolsOpen(false)}
+          />
+          <div
+            className="pdf-mobile-tools-sheet"
+            data-sheet
+            data-closing={toolsSheet.closing || undefined}
+          >
+            <div className="pdf-mobile-sheet-header" {...sheetDrag}>
+              <span className="sheet-grip" aria-hidden="true" />
               <div className="pdf-mobile-sheet-title-wrap">
                 <SlidersHorizontal size={16} className="pdf-sheet-icon" />
                 <h3 className="pdf-mobile-sheet-title">Track & Display</h3>
@@ -2068,12 +2109,44 @@ export const GpViewer: React.FC<GpViewerProps> = ({
               </div>
             )}
 
+            {/* Playback speed: the player bar has no room for it on phones */}
+            <div className="pdf-mobile-tools-section gp-sheet-speed">
+              <div className="pdf-mobile-section-label">
+                Playback speed, {Math.round(playbackSpeed * 100)}%
+              </div>
+              <div className="pdf-mobile-segmented has-thumb">
+                <SelectionThumb value={playbackSpeed} />
+                {[0.5, 0.75, 0.9, 1, 1.25].map((speed) => (
+                  <button
+                    key={speed}
+                    className={`pdf-mobile-segmented-btn ${playbackSpeed === speed ? 'active' : ''}`}
+                    data-active={playbackSpeed === speed}
+                    onClick={() => handleSpeedChange(speed)}
+                  >
+                    {speed * 100}%
+                  </button>
+                ))}
+              </div>
+              <input
+                type="range"
+                min="0.5"
+                max="1.5"
+                step="0.05"
+                value={playbackSpeed}
+                onChange={(e) => handleSpeedChange(parseFloat(e.target.value))}
+                className="gp-speed-slider"
+                aria-label="Playback speed"
+              />
+            </div>
+
             {/* Notation View Mode */}
             <div className="pdf-mobile-tools-section">
               <div className="pdf-mobile-section-label">Notation View</div>
-              <div className="pdf-mobile-segmented">
+              <div className="pdf-mobile-segmented has-thumb">
+                <SelectionThumb value={staveProfile} />
                 <button
                   className={`pdf-mobile-segmented-btn ${staveProfile === 'tab' ? 'active' : ''}`}
+                  data-active={staveProfile === 'tab'}
                   onClick={() => {
                     handleStaveProfileChange('tab')
                     setIsMobileToolsOpen(false)
@@ -2084,6 +2157,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                 </button>
                 <button
                   className={`pdf-mobile-segmented-btn ${staveProfile === 'scoretab' ? 'active' : ''}`}
+                  data-active={staveProfile === 'scoretab'}
                   onClick={() => {
                     handleStaveProfileChange('scoretab')
                     setIsMobileToolsOpen(false)
@@ -2094,6 +2168,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                 </button>
                 <button
                   className={`pdf-mobile-segmented-btn ${staveProfile === 'score' ? 'active' : ''}`}
+                  data-active={staveProfile === 'score'}
                   onClick={() => {
                     handleStaveProfileChange('score')
                     setIsMobileToolsOpen(false)
@@ -2108,9 +2183,11 @@ export const GpViewer: React.FC<GpViewerProps> = ({
             {/* Theme Mode Selection */}
             <div className="pdf-mobile-tools-section">
               <div className="pdf-mobile-section-label">Reading Theme</div>
-              <div className="pdf-mobile-segmented">
+              <div className="pdf-mobile-segmented has-thumb">
+                <SelectionThumb value={colorMode} />
                 <button
                   className={`pdf-mobile-segmented-btn ${colorMode === 'default' ? 'active' : ''}`}
+                  data-active={colorMode === 'default'}
                   onClick={() => setColorMode('default')}
                 >
                   <Sun size={16} />
@@ -2118,6 +2195,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                 </button>
                 <button
                   className={`pdf-mobile-segmented-btn ${colorMode === 'dark' ? 'active' : ''}`}
+                  data-active={colorMode === 'dark'}
                   onClick={() => setColorMode('dark')}
                 >
                   <Moon size={16} />
@@ -2125,6 +2203,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                 </button>
                 <button
                   className={`pdf-mobile-segmented-btn ${colorMode === 'sepia' ? 'active' : ''}`}
+                  data-active={colorMode === 'sepia'}
                   onClick={() => setColorMode('sepia')}
                 >
                   <Flame size={16} />
@@ -2176,9 +2255,11 @@ export const GpViewer: React.FC<GpViewerProps> = ({
             {/* Metronome Control on Mobile */}
             <div className="pdf-mobile-tools-section">
               <div className="pdf-mobile-section-label">Metronome</div>
-              <div className="pdf-mobile-segmented">
+              <div className="pdf-mobile-segmented has-thumb">
+                <SelectionThumb value={isMetronomeActive} />
                 <button
                   className={`pdf-mobile-segmented-btn ${!isMetronomeActive ? 'active' : ''}`}
+                  data-active={!isMetronomeActive}
                   onClick={() => isMetronomeActive && toggleMetronome()}
                 >
                   <Timer size={15} />
@@ -2186,6 +2267,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                 </button>
                 <button
                   className={`pdf-mobile-segmented-btn ${isMetronomeActive ? 'active' : ''}`}
+                  data-active={isMetronomeActive}
                   onClick={() => !isMetronomeActive && toggleMetronome()}
                 >
                   <Timer size={15} />
@@ -2236,9 +2318,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
         {/* Loading State */}
         {loading && (
           <div className="pdf-state-container">
-            <div className="pdf-loading-spinner" />
-            <h3 className="pdf-state-title">Opening Guitar Pro Tab</h3>
-            <p className="pdf-state-subtitle">Engraving score and loading synthesizer...</p>
+            <Loader label="Opening tab" detail="Engraving the score and loading sounds" />
           </div>
         )}
 
@@ -2284,7 +2364,13 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                 title={isPlaying ? 'Pause (Space)' : 'Play (Space)'}
                 aria-label={isPlaying ? 'Pause' : 'Play'}
               >
-                {isPlaying ? <Pause size={20} /> : <Play size={20} className="play-icon-offset" />}
+                <span key={isPlaying ? 'pause' : 'play'} className="icon-swap">
+                  {isPlaying ? (
+                    <Pause size={20} />
+                  ) : (
+                    <Play size={20} className="play-icon-offset" />
+                  )}
+                </span>
               </button>
 
               <button
@@ -2335,10 +2421,12 @@ export const GpViewer: React.FC<GpViewerProps> = ({
                   className="gp-speed-slider"
                   title="Playback Tempo Speed"
                 />
-                <div className="gp-speed-presets">
+                <div className="gp-speed-presets has-thumb">
+                  <SelectionThumb value={playbackSpeed} />
                   {[0.75, 1.0, 1.25].map((speed) => (
                     <button
                       key={speed}
+                      data-active={playbackSpeed === speed}
                       className={`gp-preset-btn ${playbackSpeed === speed ? 'active' : ''}`}
                       onClick={() => handleSpeedChange(speed)}
                     >
@@ -2438,11 +2526,16 @@ export const GpViewer: React.FC<GpViewerProps> = ({
       )}
 
       {/* PDF Export Modal */}
-      {showExportModal && (
+      {exportModal.mounted && (
         <>
-          <div className="gp-export-modal-backdrop" onClick={() => setShowExportModal(false)} />
+          <div
+            className="gp-export-modal-backdrop"
+            data-closing={exportModal.closing || undefined}
+            onClick={() => setShowExportModal(false)}
+          />
           <div
             className="gp-export-modal"
+            data-closing={exportModal.closing || undefined}
             role="dialog"
             aria-modal="true"
             aria-labelledby="gp-export-title"

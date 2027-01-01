@@ -1,7 +1,10 @@
 import React, { useEffect, useState, useRef, useCallback } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronDown, ChevronUp, Save, Check, Loader2 } from 'lucide-react'
+import { ChevronDown, Save, Check, Loader2 } from 'lucide-react'
 import { Icons } from '../components/Icons'
+import { SelectionThumb } from '../components/SelectionThumb'
+import { usePresence } from '../utils/usePresence'
+import { useSheetDrag } from '../utils/useSheetDrag'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { getTempoName, SOUND_OPTIONS } from '../utils/metronomeHelpers'
 
@@ -12,6 +15,8 @@ export const MetronomeModal: React.FC = () => {
     isPlaying,
     togglePlay,
     currentBeat,
+    beatCount,
+    overrideBpm,
     bpm,
     setBpm,
     adjustBpm,
@@ -30,6 +35,10 @@ export const MetronomeModal: React.FC = () => {
     activeTabAttributes,
     saveTempoToActiveTab
   } = useMetronomeStore()
+
+  const { mounted, closing } = usePresence(isOpen)
+  const dragHandlers = useSheetDrag(close)
+  const beatSeconds = 60 / (overrideBpm ?? bpm)
 
   const [isEditingBpm, setIsEditingBpm] = useState(false)
   const [bpmInputVal, setBpmInputVal] = useState(bpm.toString())
@@ -123,7 +132,7 @@ export const MetronomeModal: React.FC = () => {
     return () => window.removeEventListener('keydown', handleKeyDown)
   }, [isOpen, togglePlay, close, adjustBpm, triggerTap])
 
-  if (!isOpen || !portalTarget) return null
+  if (!mounted || !portalTarget) return null
 
   const handleBpmSubmit = (e: React.FormEvent): void => {
     e.preventDefault()
@@ -135,14 +144,21 @@ export const MetronomeModal: React.FC = () => {
   }
 
   return createPortal(
-    <div className="metronome-modal-overlay" onClick={close}>
+    <div
+      className="metronome-modal-overlay"
+      data-closing={closing || undefined}
+      onClick={close}
+      style={{ '--beat': `${beatSeconds}s` } as React.CSSProperties}
+    >
       <div
         className="metronome-modal-container compact-layout"
         onClick={(e) => e.stopPropagation()}
         role="dialog"
         aria-modal="true"
         aria-label="Metronome"
+        data-sheet
       >
+        <div className="sheet-handle" aria-hidden="true" {...dragHandlers} />
         {/* Header */}
         <div className="metronome-header">
           <div className="metronome-title-wrap">
@@ -154,10 +170,10 @@ export const MetronomeModal: React.FC = () => {
               <span className="metronome-subtitle">
                 {isPlaying ? (
                   <span className="metronome-live-status">
-                    <span className="live-dot" /> Playing • {bpm} BPM
+                    <span className="live-dot" /> Playing at {overrideBpm ?? bpm} BPM
                   </span>
                 ) : (
-                  'Ready • Space to start'
+                  'Ready'
                 )}
               </span>
             </div>
@@ -182,32 +198,50 @@ export const MetronomeModal: React.FC = () => {
           {/* Left Column: BPM & Slider */}
           <div className="unified-bpm-col">
             <div className="bpm-scroll-hint">Scroll to adjust</div>
-            {isEditingBpm ? (
-              <form onSubmit={handleBpmSubmit} className="bpm-edit-form">
-                <input
-                  type="number"
-                  min={30}
-                  max={300}
-                  autoFocus
-                  className="bpm-number-input inline-input no-spin"
-                  value={bpmInputVal}
-                  onChange={(e) => setBpmInputVal(e.target.value)}
-                  onBlur={handleBpmSubmit}
-                />
-              </form>
-            ) : (
-              <div
-                className="metronome-bpm-value inline-val"
-                onClick={() => {
-                  setBpmInputVal(bpm.toString())
-                  setIsEditingBpm(true)
-                }}
-                title="Click to type exact BPM or scroll wheel"
+            <div className="bpm-stepper">
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => adjustBpm(-1)}
+                aria-label="Slower by 1 BPM"
               >
-                <span className="bpm-number compact-bpm">{bpm}</span>
-                <span className="bpm-unit">BPM</span>
-              </div>
-            )}
+                <Icons.Minus size={18} />
+              </button>
+              {isEditingBpm ? (
+                <form onSubmit={handleBpmSubmit} className="bpm-edit-form">
+                  <input
+                    type="number"
+                    min={30}
+                    max={300}
+                    autoFocus
+                    className="bpm-number-input inline-input no-spin"
+                    value={bpmInputVal}
+                    onChange={(e) => setBpmInputVal(e.target.value)}
+                    onBlur={handleBpmSubmit}
+                  />
+                </form>
+              ) : (
+                <div
+                  className="metronome-bpm-value inline-val"
+                  onClick={() => {
+                    setBpmInputVal(bpm.toString())
+                    setIsEditingBpm(true)
+                  }}
+                  title="Click to type exact BPM or scroll wheel"
+                >
+                  <span className="bpm-number compact-bpm">{bpm}</span>
+                  <span className="bpm-unit">BPM</span>
+                </div>
+              )}
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={() => adjustBpm(1)}
+                aria-label="Faster by 1 BPM"
+              >
+                <Icons.Plus size={18} />
+              </button>
+            </div>
             <div className="metronome-tempo-name compact-tempo">{getTempoName(bpm)}</div>
 
             {/* Compact Slider */}
@@ -257,16 +291,15 @@ export const MetronomeModal: React.FC = () => {
               })}
             </div>
 
-            {/* Pendulum Track */}
+            {/* Pendulum: reaches the end of its swing exactly on each beat */}
             <div className="metronome-pendulum-track">
               <div
-                className={`metronome-pendulum-bob ${isPlaying ? 'swinging' : ''}`}
-                style={{
-                  left: isPlaying
-                    ? `${Math.max(8, Math.min(92, ((currentBeat + 0.5) / beatsPerMeasure) * 100))}%`
-                    : '50%'
-                }}
-              />
+                className={`metronome-pendulum-arm ${
+                  isPlaying ? (beatCount % 2 === 0 ? 'swing-left' : 'swing-right') : ''
+                }`}
+              >
+                <div className={`metronome-pendulum-bob ${isPlaying ? 'swinging' : ''}`} />
+              </div>
             </div>
           </div>
         </div>
@@ -275,10 +308,15 @@ export const MetronomeModal: React.FC = () => {
         <button
           type="button"
           className={`metronome-tap-btn full-row-tap ${isTapping ? 'active-tap' : ''}`}
-          onClick={triggerTap}
+          onPointerDown={triggerTap}
+          onClick={(e) => {
+            // Keyboard and screen reader activation; pointers already tapped on press
+            if (e.detail === 0) triggerTap()
+          }}
         >
-          <Icons.Sparkles size={16} />
-          <span>TAP TEMPO (T)</span>
+          <span>
+            Tap tempo <kbd className="key-hint">T</kbd>
+          </span>
         </button>
 
         {/* Row 3: Beats / Bar */}
@@ -325,7 +363,7 @@ export const MetronomeModal: React.FC = () => {
               <span className="metronome-section-label">Accent & Sound</span>
               {isSoundCollapsed && (
                 <span className="collapsible-summary-badge">
-                  {accentFirstBeat ? 'Accent Beat 1' : 'No Accent'} • {sound} •{' '}
+                  {accentFirstBeat ? 'Accent on 1' : 'No accent'}, {sound},{' '}
                   {Math.round(volume * 100)}%
                 </span>
               )}
@@ -335,7 +373,7 @@ export const MetronomeModal: React.FC = () => {
               className="collapsible-chevron-btn"
               aria-label={isSoundCollapsed ? 'Expand sound options' : 'Collapse sound options'}
             >
-              {isSoundCollapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+              <ChevronDown size={16} className={isSoundCollapsed ? '' : 'flipped'} />
             </button>
           </div>
 
@@ -373,10 +411,12 @@ export const MetronomeModal: React.FC = () => {
 
               {/* Sound Presets & Audition Button */}
               <div className="metronome-sound-row">
-                <div className="metronome-sound-segmented">
+                <div className="metronome-sound-segmented has-thumb">
+                  <SelectionThumb value={sound} />
                   {SOUND_OPTIONS.map((opt) => (
                     <button
                       key={opt.id}
+                      data-active={sound === opt.id}
                       className={`sound-segmented-btn ${sound === opt.id ? 'active' : ''}`}
                       onClick={() => {
                         setSound(opt.id)
@@ -474,15 +514,15 @@ export const MetronomeModal: React.FC = () => {
             {isPlaying ? (
               <>
                 <Icons.Square size={18} />
-                <span>STOP METRONOME</span>
+                <span>Stop</span>
               </>
             ) : (
               <>
                 <Icons.Play size={18} />
-                <span>START METRONOME</span>
+                <span>Start</span>
               </>
             )}
-            <span className="action-key-hint">Space</span>
+            <kbd className="action-key-hint key-hint">Space</kbd>
           </button>
         </div>
       </div>

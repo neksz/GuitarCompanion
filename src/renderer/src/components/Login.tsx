@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useAuth } from '../context/AuthContext'
+import { Icons } from './Icons'
+import { Strings } from './PluckedString'
 import styles from './Login.module.css'
 
 export const Login: React.FC = () => {
@@ -38,16 +40,26 @@ export const Login: React.FC = () => {
   return (
     <div className={styles.container}>
       <div className={styles.card}>
-        <h1 className={styles.title}>Guitar Companion</h1>
-        <p className={styles.subtitle}>Your tabs, everywhere. Securely via MEGA.</p>
+        <h1 className={styles.title}>
+          <Icons.Music size={28} />
+          Guitar Companion
+        </h1>
+        <p className={styles.subtitle}>Sign in with MEGA to open your tabs.</p>
+
+        <div className={styles.strings}>
+          <Strings ringing={isSubmitting} />
+        </div>
 
         <form onSubmit={handleSubmit} className={styles.form}>
           {!showMfa ? (
             <>
               <div className={styles.inputGroup}>
-                <label className={styles.label}>Email</label>
+                <label className={styles.label} htmlFor="login-email">
+                  Email
+                </label>
                 <input
                   className={styles.input}
+                  id="login-email"
                   type="email"
                   name="email"
                   autoComplete="username email"
@@ -59,9 +71,12 @@ export const Login: React.FC = () => {
               </div>
 
               <div className={styles.inputGroup}>
-                <label className={styles.label}>Password</label>
+                <label className={styles.label} htmlFor="login-password">
+                  Password
+                </label>
                 <input
                   className={styles.input}
+                  id="login-password"
                   type="password"
                   name="password"
                   autoComplete="current-password"
@@ -72,38 +87,27 @@ export const Login: React.FC = () => {
                 />
               </div>
 
-              <div style={{ margin: '15px 0', display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 8,
-                    cursor: 'pointer',
-                    color: '#fff',
-                    fontSize: 14
-                  }}
-                >
+              <div className={styles.remember}>
+                <label className="check-row">
                   <input
                     type="checkbox"
                     checked={keepLoggedIn}
                     onChange={(e) => setKeepLoggedIn(e.target.checked)}
-                    style={{ width: 16, height: 16, accentColor: '#bb86fc' }}
                   />
                   Save credentials for next time
                 </label>
-                <div
-                  style={{ fontSize: 11, color: '#f44336', marginLeft: 24, fontStyle: 'italic' }}
-                >
-                  Warning: Do not save if this is not your device.
-                </div>
+                <p>Leave this off if this is not your device.</p>
               </div>
             </>
           ) : (
             <>
               <div className={styles.inputGroup}>
-                <label className={styles.label}>Email</label>
+                <label className={styles.label} htmlFor="login-email">
+                  Email
+                </label>
                 <input
                   className={styles.input}
+                  id="login-email"
                   type="email"
                   value={email}
                   disabled
@@ -111,11 +115,16 @@ export const Login: React.FC = () => {
                 />
               </div>
 
-              <div className={styles.inputGroup}>
-                <label className={styles.label}>2FA Authentication Code</label>
+              <div className={`${styles.inputGroup} ${styles.codeStep}`}>
+                <label className={styles.label} htmlFor="login-code">
+                  Two-factor code
+                </label>
                 <input
                   className={styles.input}
+                  id="login-code"
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
                   value={mfaCode}
                   onChange={(e) => setMfaCode(e.target.value)}
                   placeholder="123456"
@@ -128,21 +137,27 @@ export const Login: React.FC = () => {
               <button
                 type="button"
                 onClick={handleBack}
-                className={styles.button}
-                style={{ background: '#333', marginBottom: '10px' }}
+                className={`btn btn-quiet ${styles.button}`}
+                disabled={isSubmitting}
               >
-                ← Back to Login
+                Back to sign in
               </button>
             </>
           )}
 
-          <button type="submit" className={styles.button} disabled={isSubmitting}>
-            {isSubmitting ? 'Connecting...' : showMfa ? 'Verify Code' : 'Sign In'}
+          <button
+            type="submit"
+            className={`btn btn-primary ${styles.button}`}
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'Connecting to MEGA…' : showMfa ? 'Verify code' : 'Sign in'}
           </button>
         </form>
 
         {error && !error.includes('EMFAREQUIRED') && error !== 'MFA_REQUIRED' && (
-          <div className={styles.error}>{error}</div>
+          <div className={styles.error} role="alert">
+            {error}
+          </div>
         )}
       </div>
     </div>

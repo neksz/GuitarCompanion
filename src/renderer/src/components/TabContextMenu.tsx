@@ -4,6 +4,8 @@ import { IGuitarTab, ITabAttributes } from '../../../shared/types'
 import { TagInfo, getTagColor } from '../utils/tagUtils'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { Icons } from './Icons'
+import { useIsClosing } from '../utils/usePresence'
+import { useSheetDrag } from '../utils/useSheetDrag'
 import styles from './TabContextMenu.module.css'
 
 interface TabContextMenuProps {
@@ -44,6 +46,8 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
   onDelete
 }) => {
   const menuRef = useRef<HTMLDivElement>(null)
+  const closing = useIsClosing()
+  const dragHandlers = useSheetDrag(onClose)
   const tagSearchInputRef = useRef<HTMLInputElement>(null)
   const isTouchDevice =
     typeof window !== 'undefined' &&
@@ -75,19 +79,21 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
   const tabTags: string[] = targetTab.attributes?.tags || []
   const tabTagColors: Record<string, string> = targetTab.attributes?.tagColors || {}
 
-  // Smart Viewport Collision Detection: adjust DOM directly to avoid cascading renders
+  // Keep the menu on screen: adjust DOM directly to avoid cascading renders.
+  // Runs again when a section expands, because on touch that makes the menu taller.
   useLayoutEffect(() => {
     if (!menuRef.current) return
-    if (window.innerWidth <= 600) return
+    if (window.innerWidth <= 640) return
 
-    const rect = menuRef.current.getBoundingClientRect()
-    if (rect.right > window.innerWidth - 10) {
-      menuRef.current.style.left = `${Math.max(10, window.innerWidth - rect.width - 10)}px`
+    // offset sizes, unlike getBoundingClientRect, ignore the opening scale animation
+    const { offsetWidth, offsetHeight, offsetLeft, offsetTop, style } = menuRef.current
+    if (offsetLeft + offsetWidth > window.innerWidth - 10) {
+      style.left = `${Math.max(10, window.innerWidth - offsetWidth - 10)}px`
     }
-    if (rect.bottom > window.innerHeight - 10) {
-      menuRef.current.style.top = `${Math.max(10, window.innerHeight - rect.height - 10)}px`
+    if (offsetTop + offsetHeight > window.innerHeight - 10) {
+      style.top = `${Math.max(10, window.innerHeight - offsetHeight - 10)}px`
     }
-  }, [])
+  }, [activeSubmenu])
 
   // Close on Escape or click outside
   useEffect(() => {
@@ -110,7 +116,13 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
     setActiveSubmenu(menu)
   }
 
+  // A tap also fires mouseenter/mouseleave; on touch only the tap itself counts
+  const handleHoverSubmenu = (menu: 'tags' | 'status' | 'tempo'): void => {
+    if (!isTouchDevice) handleOpenSubmenu(menu)
+  }
+
   const handleCloseSubmenu = (): void => {
+    if (isTouchDevice) return
     if (submenuTimeoutRef.current) {
       clearTimeout(submenuTimeoutRef.current)
     }
@@ -236,10 +248,12 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
     <>
       <div
         className={styles.contextMenuOverlay}
+        data-closing={closing || undefined}
         onClick={onClose}
         onContextMenu={(e) => {
           e.preventDefault()
-          onClose()
+          // On touch this is the same long press that just opened the menu
+          if (!isTouchDevice) onClose()
         }}
         onTouchEnd={(e) => {
           e.preventDefault()
@@ -249,14 +263,18 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
       <div
         ref={menuRef}
         className={styles.contextMenu}
-        style={isTouchDevice ? undefined : { top: initialTop, left: initialLeft }}
+        data-closing={closing || undefined}
+        data-sheet
+        style={{ top: initialTop, left: initialLeft }}
         onClick={(e) => e.stopPropagation()}
         onTouchEnd={(e) => e.stopPropagation()}
         onMouseDown={(e) => e.stopPropagation()}
         onTouchStart={(e) => e.stopPropagation()}
+        role="menu"
+        aria-label={`Options for ${targetTab.attributes?.displayName || targetTab.name}`}
       >
         {/* Mobile Bottom Sheet Drag Handle */}
-        <div className={styles.bottomSheetHandle} />
+        <div className={`sheet-handle ${styles.bottomSheetHandle}`} {...dragHandlers} />
 
         {/* Header with Tab Name */}
         <div
@@ -347,7 +365,7 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
         {/* 1. TAGS SUBMENU ITEM */}
         <div
           className={styles.submenuWrapper}
-          onMouseEnter={() => handleOpenSubmenu('tags')}
+          onMouseEnter={() => handleHoverSubmenu('tags')}
           onMouseLeave={handleCloseSubmenu}
         >
           <div
@@ -389,7 +407,7 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
               className={`${styles.submenu} ${
                 openSubmenuOnLeft ? styles.submenuLeft : styles.submenuRight
               }`}
-              onMouseEnter={() => handleOpenSubmenu('tags')}
+              onMouseEnter={() => handleHoverSubmenu('tags')}
               onMouseLeave={handleCloseSubmenu}
             >
               <div className={styles.submenuSearchBox}>
@@ -468,7 +486,7 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
         {/* 2. STATUS SUBMENU ITEM */}
         <div
           className={styles.submenuWrapper}
-          onMouseEnter={() => handleOpenSubmenu('status')}
+          onMouseEnter={() => handleHoverSubmenu('status')}
           onMouseLeave={handleCloseSubmenu}
         >
           <div
@@ -511,7 +529,7 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
               className={`${styles.submenu} ${
                 openSubmenuOnLeft ? styles.submenuLeft : styles.submenuRight
               }`}
-              onMouseEnter={() => handleOpenSubmenu('status')}
+              onMouseEnter={() => handleHoverSubmenu('status')}
               onMouseLeave={handleCloseSubmenu}
             >
               {STATUS_OPTIONS.map((opt) => {
@@ -565,7 +583,7 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
             {/* Tempo adjustment and settings submenu */}
             <div
               className={styles.submenuWrapper}
-              onMouseEnter={() => handleOpenSubmenu('tempo')}
+              onMouseEnter={() => handleHoverSubmenu('tempo')}
               onMouseLeave={handleCloseSubmenu}
             >
               <div
@@ -597,7 +615,7 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
                   className={`${styles.submenu} ${
                     openSubmenuOnLeft ? styles.submenuLeft : styles.submenuRight
                   }`}
-                  onMouseEnter={() => handleOpenSubmenu('tempo')}
+                  onMouseEnter={() => handleHoverSubmenu('tempo')}
                   onMouseLeave={handleCloseSubmenu}
                 >
                   <div
@@ -738,7 +756,7 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
             {/* Submenu for Presets / Metronome Quick Launch */}
             <div
               className={styles.submenuWrapper}
-              onMouseEnter={() => handleOpenSubmenu('tempo')}
+              onMouseEnter={() => handleHoverSubmenu('tempo')}
               onMouseLeave={handleCloseSubmenu}
             >
               <div
@@ -767,7 +785,7 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
                   className={`${styles.submenu} ${
                     openSubmenuOnLeft ? styles.submenuLeft : styles.submenuRight
                   }`}
-                  onMouseEnter={() => handleOpenSubmenu('tempo')}
+                  onMouseEnter={() => handleHoverSubmenu('tempo')}
                   onMouseLeave={handleCloseSubmenu}
                 >
                   <div style={{ padding: '4px 6px', fontSize: 11, color: '#aaa', fontWeight: 500 }}>
