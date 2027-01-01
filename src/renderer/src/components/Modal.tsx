@@ -10,6 +10,8 @@ interface ModalProps {
   width?: number
   /** Turn off for forms, where a stray tap would throw away edits. */
   closeOnBackdrop?: boolean
+  /** While there is something to lose, only the dialog's own buttons close it: no backdrop, Escape or drag. */
+  locked?: boolean
   role?: 'dialog' | 'alertdialog'
   className?: string
   children: React.ReactNode
@@ -21,13 +23,14 @@ export const Modal: React.FC<ModalProps> = ({
   onClose,
   width = 400,
   closeOnBackdrop = true,
+  locked = false,
   role = 'dialog',
   className = '',
   children
 }) => {
   const closing = useIsClosing()
   const panelRef = useRef<HTMLDivElement>(null)
-  const dragHandlers = useSheetDrag(onClose)
+  const dragHandlers = useSheetDrag(onClose, locked)
 
   // Move focus in on open, give it back on close
   useEffect(() => {
@@ -39,7 +42,7 @@ export const Modal: React.FC<ModalProps> = ({
   const handleKeyDown = (e: React.KeyboardEvent): void => {
     if (e.key === 'Escape' && !e.defaultPrevented) {
       e.stopPropagation()
-      onClose()
+      if (!locked) onClose()
       return
     }
     if (e.key !== 'Tab' || !panelRef.current) return
@@ -68,7 +71,7 @@ export const Modal: React.FC<ModalProps> = ({
       data-closing={closing || undefined}
       onKeyDown={handleKeyDown}
       onMouseDown={(e) => {
-        if (closeOnBackdrop && e.target === e.currentTarget) onClose()
+        if (closeOnBackdrop && !locked && e.target === e.currentTarget) onClose()
       }}
     >
       <div

@@ -212,8 +212,9 @@ label.btn:active {
   color: #705844;
 }
 
+/* Fixed like the viewers it stands in for: the library behind it may be scrolled */
 .screen-pending {
-  position: absolute;
+  position: fixed;
   inset: 0;
   z-index: 2000;
   display: flex;
@@ -225,6 +226,11 @@ label.btn:active {
   background: #0f0f13;
   color: #c9c9d6;
   text-align: center;
+}
+
+/* Statistics fills only the main area, next to the navigation */
+main > .screen-pending {
+  position: absolute;
 }
 
 .screen-pending > div:not(.strum-loader) {

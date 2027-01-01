@@ -13,9 +13,9 @@ const DISMISS_VELOCITY = 0.5 // px per ms
 /**
  * Drag-down-to-dismiss for bottom sheets. Spread the handlers on the handle or header;
  * the nearest [data-sheet] ancestor follows the finger. Does nothing when that element
- * is laid out as a centred dialog instead of a sheet.
+ * is laid out as a centred dialog instead of a sheet. With `locked`, the sheet springs back.
  */
-export function useSheetDrag(onDismiss: () => void): SheetDragHandlers {
+export function useSheetDrag(onDismiss: () => void, locked = false): SheetDragHandlers {
   const drag = useRef<{ sheet: HTMLElement; startY: number; startTime: number; y: number } | null>(
     null
   )
@@ -50,7 +50,7 @@ export function useSheetDrag(onDismiss: () => void): SheetDragHandlers {
       d.sheet.style.animation = 'none'
       d.sheet.style.transform = `translateY(${d.y}px)`
     },
-    onTouchEnd: () => settle(true),
+    onTouchEnd: () => settle(!locked),
     onTouchCancel: () => settle(false)
   }
 }

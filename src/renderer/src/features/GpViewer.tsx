@@ -33,6 +33,9 @@ import { StrumLoader } from '../components/PluckedString'
 import { useIsClosing, usePresence } from '../utils/usePresence'
 import { useSheetDrag } from '../utils/useSheetDrag'
 
+// A separate download, because only the web version's PDF export needs it
+const loadJsPdf = (): Promise<typeof import('jspdf')> => import('jspdf')
+
 interface GpViewerProps {
   data: ArrayBuffer | Uint8Array | string
   name: string
@@ -383,6 +386,12 @@ export const GpViewer: React.FC<GpViewerProps> = ({
   // PDF Export Modal State & Handlers
   const [showExportModal, setShowExportModal] = useState<boolean>(false)
   const exportModal = usePresence(showExportModal)
+
+  // Fetched while the tab is open, so exporting also works once the connection is gone
+  useEffect(() => {
+    if (!globalApi.savePdfFromHtml) loadJsPdf().catch(() => {}) // tried again on export
+  }, [])
+
   const [exportStaveProfile, setExportStaveProfile] = useState<StaveProfileMode>('tab')
   const [isExporting, setIsExporting] = useState<boolean>(false)
 
@@ -619,7 +628,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
         const canvases = Array.from(container.querySelectorAll('canvas'))
 
         if (canvases.length > 0) {
-          const { jsPDF } = await import('jspdf')
+          const { jsPDF } = await loadJsPdf()
           const doc = new jsPDF({
             unit: 'mm',
             format: 'a4',
@@ -730,13 +739,15 @@ export const GpViewer: React.FC<GpViewerProps> = ({
 
           setShowExportModal(false)
         } else {
-          console.warn('[GpViewer] No SVGs found in rendered score')
-          setShowExportModal(false)
+          throw new Error('The rendered score is empty')
         }
       }
     } catch (err) {
       console.error('[GpViewer] Direct PDF export failed:', err)
       setShowExportModal(false)
+      alert(
+        'Could not export this tab to PDF. Check your connection, reload the app and try again.'
+      )
     } finally {
       try {
         offscreenApi?.destroy()

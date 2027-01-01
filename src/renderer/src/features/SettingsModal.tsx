@@ -10,13 +10,16 @@ interface SettingsModalProps {
   onSave: () => void
 }
 
+const DEFAULT_SETTINGS: ISettings = {
+  defaultSortMode: 'alpha',
+  defaultSortDirection: 'asc',
+  defaultTuning: '',
+  defaultCapo: undefined
+}
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onSave }) => {
-  const [settings, setSettings] = useState<ISettings>({
-    defaultSortMode: 'alpha',
-    defaultSortDirection: 'asc',
-    defaultTuning: '',
-    defaultCapo: undefined
-  })
+  const [settings, setSettings] = useState(DEFAULT_SETTINGS)
+  const [savedSettings, setSavedSettings] = useState(DEFAULT_SETTINGS)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
@@ -26,6 +29,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onSave })
         const s = await api.getSettings()
         if (s) {
           setSettings(s)
+          setSavedSettings(s)
         }
       } catch (err) {
         console.error('Failed to load settings', err)
@@ -61,7 +65,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onSave })
   }
 
   return (
-    <Modal label="Settings" onClose={onClose}>
+    <Modal label="Settings" onClose={onClose} locked={saving || settings !== savedSettings}>
       <div className="modal-header">
         <h3 className="modal-title">Settings</h3>
         <button type="button" className="icon-btn ghost" onClick={onClose} aria-label="Close">

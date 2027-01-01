@@ -40,6 +40,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
   const [isFavorite, setIsFavorite] = useState(false)
   const [resetPlaytime, setResetPlaytime] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [hasEdits, setHasEdits] = useState(false)
   const [isPreviewFullscreen, setIsPreviewFullscreen] = useState(false)
   const [tags, setTags] = useState<string[]>([])
   const [tagColors, setTagColors] = useState<Record<string, string>>({})
@@ -168,6 +169,11 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
   const hasPdfPreview = !!pdfPreview
 
+  const isBatch = !!batchProgress && batchProgress.total > 1
+  const tagsChanged = tags.join('\n') !== (initialAttributes?.tags || []).join('\n')
+  const hasUnsavedWork = hasEdits || tagsChanged || resetPlaytime || isBatch || isSubmitting
+  const previewOpen = isPreviewFullscreen && hasPdfPreview
+
   return (
     <>
       {/* Fullscreen Preview Overlay */}
@@ -218,11 +224,15 @@ export const UploadModal: React.FC<UploadModalProps> = ({
 
       <Modal
         label={isEditMode ? 'Edit tab details' : 'Upload details'}
-        onClose={onCancel}
+        onClose={previewOpen ? () => setIsPreviewFullscreen(false) : onCancel}
         width={hasPdfPreview ? 700 : 420}
         closeOnBackdrop={false}
+        locked={hasUnsavedWork && !previewOpen}
       >
-        <div className={`upload-layout ${hasPdfPreview ? 'with-preview' : ''}`}>
+        <div
+          className={`upload-layout ${hasPdfPreview ? 'with-preview' : ''}`}
+          onChange={() => setHasEdits(true)}
+        >
           {/* PDF Preview Panel */}
           {hasPdfPreview && (
             <div className="upload-preview">
