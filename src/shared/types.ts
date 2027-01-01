@@ -6,6 +6,8 @@ export interface ITabAttributes {
   capo?: number
   tempo?: number
   artist?: string
+  /** Who made the tab, when its file says so. Helps to tell them from artists. */
+  arranger?: string
   title?: string
   timesPlayed?: number
   secondsPlayed?: number

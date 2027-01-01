@@ -30,7 +30,14 @@ interface UploadModalProps {
   isEditMode?: boolean
   batchProgress?: { current: number; total: number }
   pdfPreview?: string | null
-  suggestedAttributes?: { tuning?: string; capo?: number; tempo?: number; artist?: string }
+  suggestedAttributes?: {
+    tuning?: string
+    capo?: number
+    tempo?: number
+    artist?: string
+    isArtistGuess?: boolean
+    arranger?: string
+  }
   existingFileNames?: string[]
   existingTags?: TagInfo[]
   onSkip?: () => void
@@ -175,6 +182,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         isFavorite,
         displayName: displayName.trim() || undefined,
         artist: artist.trim(),
+        arranger: initialAttributes?.arranger ?? suggestedAttributes?.arranger,
         tags: tags.length > 0 ? tags : undefined,
         tagColors: Object.keys(tagColors).length > 0 ? tagColors : undefined
       }
@@ -408,6 +416,9 @@ export const UploadModal: React.FC<UploadModalProps> = ({
                   placeholder="Optional"
                   className="field-input"
                 />
+                {suggestedAttributes?.isArtistGuess && artist === suggestedAttributes.artist && (
+                  <small className="field-hint">A guess from the file. Please check it</small>
+                )}
               </div>
 
               <div className="field">

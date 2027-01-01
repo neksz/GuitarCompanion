@@ -219,6 +219,12 @@ input[type='number'] {
     overflow: hidden;
   }
 
+  /* The table is stacked here, so the artist heading has to fill the row by itself */
+  .group-row,
+  .group-row td {
+    display: block;
+  }
+
   .tab-row {
     display: grid !important;
     grid-template-columns: 1fr auto;

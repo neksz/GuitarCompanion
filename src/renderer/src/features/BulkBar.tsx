@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { CloudDownload, X } from 'lucide-react'
+import { CloudDownload, UserSearch, X } from 'lucide-react'
 import type { IGuitarTab, ITabAttributes } from '../../../shared/types'
 import { TUNINGS } from '../../../shared/music'
 import { Loader } from '../components/Loader'
@@ -7,6 +7,9 @@ import { api } from '../services/api'
 import { notifyLibraryChanged } from '../services/connection'
 import { newId, saveRecord, useRecords } from '../services/practiceStore'
 import { keepOffline } from '../services/offlineTabs'
+import { findArtists, type IArtistQuestion } from '../services/artists'
+import { Presence } from '../components/Presence'
+import { ArtistReview } from './ArtistReview'
 import { SelectField } from '../components/SelectField'
 import { toOptions } from '../components/selectOptions'
 
@@ -32,6 +35,7 @@ export const BulkBar: React.FC<BulkBarProps> = ({
   const setlists = useRecords('setlist')
   const [progress, setProgress] = useState<string | null>(null)
   const [message, setMessage] = useState('')
+  const [questions, setQuestions] = useState<IArtistQuestion[]>([])
 
   const forEach = async (
     action: (tab: IGuitarTab) => Promise<string | undefined>
@@ -40,7 +44,7 @@ export const BulkBar: React.FC<BulkBarProps> = ({
     let failed = 0
     let reason = ''
     for (const [index, tab] of tabs.entries()) {
-      setProgress(`${index + 1} of ${tabs.length}`)
+      setProgress(`Saving ${index + 1} of ${tabs.length}`)
       const error = await action(tab)
       if (error) {
         failed++
@@ -60,6 +64,21 @@ export const BulkBar: React.FC<BulkBarProps> = ({
       const res = await api.updateAttributes(tab.id, attributes(tab))
       return res.success ? undefined : res.error || 'Could not save'
     })
+  const handleFindArtists = async (): Promise<void> => {
+    const missing = tabs.filter((tab) => !tab.attributes?.artist?.trim())
+    setMessage('')
+    if (missing.length === 0) return setMessage('These tabs all have an artist.')
+    const { found, errors, questions } = await findArtists(missing, (done) =>
+      setProgress(`Reading ${done} of ${missing.length}`)
+    )
+    setProgress(null)
+    setQuestions(questions)
+    setMessage(
+      `Found the artist of ${found} of ${missing.length} ${missing.length === 1 ? 'tab' : 'tabs'}.` +
+        (errors.length > 0 ? ` ${errors.length} did not work: ${errors.at(-1)}` : '')
+    )
+    notifyLibraryChanged()
+  }
   const addToSetlist = (id: string): void => {
     const known = setlists.find((s) => s.id === id)
     const setlist = known ?? {
@@ -99,7 +118,7 @@ export const BulkBar: React.FC<BulkBarProps> = ({
         </button>
       </div>
       {progress ? (
-        <Loader label={`Saving ${progress}`} />
+        <Loader label={progress} />
       ) : (
         <div className="bulk-actions">
           <SelectField
@@ -155,8 +174,22 @@ export const BulkBar: React.FC<BulkBarProps> = ({
           >
             <CloudDownload size={15} /> Keep offline
           </button>
+          <button
+            type="button"
+            className="btn btn-quiet btn-small"
+            disabled={nothing}
+            title="Reads the artist from the files of tabs that have none"
+            onClick={() => void handleFindArtists()}
+          >
+            <UserSearch size={15} /> Find artists
+          </button>
         </div>
       )}
+      <Presence>
+        {questions.length > 0 && (
+          <ArtistReview questions={questions} onClose={() => setQuestions([])} />
+        )}
+      </Presence>
     </div>
   )
 }

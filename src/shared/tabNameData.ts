@@ -35,6 +35,18 @@ export const ARRANGERS = [
   'Yoni Schlesinger'
 ]
 
+/** More people who make tabs. Their names stand where others put the artist. */
+export const TAB_MAKERS = [
+  'Adrian Vida',
+  'Eddie van der Meer',
+  'GuitarPlayspb',
+  'James Bartholomew',
+  'Kaminari',
+  'Martin Rauhofer',
+  'Nirav Rao',
+  'Raiko Baichev'
+]
+
 export const ARTISTS = [
   'ABBA',
   'AC/DC',

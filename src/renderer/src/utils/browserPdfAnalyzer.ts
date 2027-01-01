@@ -1,5 +1,6 @@
 import * as pdfjsLib from 'pdfjs-dist'
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.mjs?url'
+import { readPdfHeader, type IPdfHeader } from './pdfArtistReader'
 
 // Configure PDF.js worker
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
@@ -7,6 +8,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl
 interface BrowserPdfAnalysisResult {
   tuning: string
   capo: number
+  header?: IPdfHeader
   previewBase64: string | null
 }
 
@@ -77,6 +79,7 @@ export async function analyzePdfInBrowser(file: File): Promise<BrowserPdfAnalysi
     // Detect tuning and capo
     result.tuning = detectTuning(text)
     result.capo = detectCapo(text)
+    result.header = await readPdfHeader(pdf)
 
     // Generate preview by rendering first page to canvas
     const scale = 1.0

@@ -21,6 +21,8 @@ import { Loader } from '../components/Loader'
 import { useListFlip } from '../utils/useListFlip'
 import { getFileType } from '../../../shared/fileType'
 import { artistOf } from '../../../shared/library'
+import type { IPdfCredits } from '../../../shared/pdfArtist'
+import { creditsOf } from '../services/artists'
 import { titleOf } from '../../../shared/tabName'
 import {
   keepOffline,
@@ -32,6 +34,15 @@ import { ContinueStrip } from './plan/ContinueStrip'
 import { PlanPanel } from './plan/PlanPanel'
 import { BulkBar } from './BulkBar'
 import { TabRow, TabRowActions } from './TabRow'
+
+/** What the upload dialog fills in. A guess is fine there, as long as it says so. */
+const suggestionFrom = (
+  credits?: IPdfCredits
+): { artist?: string; isArtistGuess?: boolean; arranger?: string } => ({
+  artist: credits?.artist,
+  isArtistGuess: !!credits?.artist && !credits.sure,
+  arranger: credits?.arranger
+})
 
 /** Rows added at a time as the list is scrolled */
 const PAGE_SIZE = 60
@@ -87,13 +98,19 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   // Store regular File object for Web, and path for Electron
   const [uploadQueue, setUploadQueue] = useState<{ file: File; path: string }[]>([])
   const [currentUploadIndex, setCurrentUploadIndex] = useState(0)
-  const [pdfAnalysis, setPdfAnalysis] = useState<{
+  const [analysis, setPdfAnalysis] = useState<{
+    /** What was found in one file must not end up on the next one. */
+    file: File
     tuning: string
     capo: number
     tempo?: number
     artist?: string
+    /** The file leaves open who the artist is. */
+    isArtistGuess?: boolean
+    arranger?: string
     previewBase64: string | null
   } | null>(null)
+  const pdfAnalysis = analysis?.file === uploadQueue[currentUploadIndex]?.file ? analysis : null
   const [editTab, setEditTab] = useState<IGuitarTab | null>(null)
   const [deleteTab, setDeleteTab] = useState<IGuitarTab | null>(null) // State for deletion confirmation
   const [fileTypeFilter, setFileTypeFilter] = useState<'all' | 'pdf' | 'gp' | 'txt'>('all') // File Type Filter
@@ -362,15 +379,20 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
   // Tab File Analysis Effect (PDF & Guitar Pro) - runs when queue changes or index changes
   useEffect(() => {
+    let isCurrent = true
+    const showAnalysis = (found: Omit<NonNullable<typeof analysis>, 'file'> | null): void => {
+      const file = uploadQueue[currentUploadIndex]?.file
+      if (isCurrent) setPdfAnalysis(found && file ? { ...found, file } : null)
+    }
     const analyzeCurrentFile = async (): Promise<void> => {
       if (uploadQueue.length === 0) {
-        setPdfAnalysis(null)
+        showAnalysis(null)
         return
       }
 
       const currentItem = uploadQueue[currentUploadIndex]
       if (!currentItem) {
-        setPdfAnalysis(null)
+        showAnalysis(null)
         return
       }
 
@@ -384,7 +406,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           console.log('[FileBrowser] Analyzing Guitar Pro tab:', currentItem.file.name)
           const { analyzeGpFile } = await import('../utils/guitarProAnalyzer')
           const result = await analyzeGpFile(currentItem.file)
-          setPdfAnalysis({
+          showAnalysis({
             tuning: result.tuning,
             capo: result.capo,
             tempo: result.tempo,
@@ -393,13 +415,13 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           })
         } catch (err) {
           console.error('[FileBrowser] Guitar Pro analysis error:', err)
-          setPdfAnalysis(null)
+          showAnalysis(null)
         }
         return
       }
 
       if (!isPdf) {
-        setPdfAnalysis(null)
+        showAnalysis(null)
         return
       }
 
@@ -408,15 +430,23 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         // Electron path - use IPC
         try {
           console.log('[FileBrowser] Analyzing PDF via Electron:', currentItem.path)
-          const result = await api.analyzePdf(currentItem.path)
+          const { readPdfHeaderFrom } = await import('../utils/pdfArtistReader')
+          const [result, credits] = await Promise.all([
+            api.analyzePdf(currentItem.path),
+            currentItem.file
+              .arrayBuffer()
+              .then((buffer) => readPdfHeaderFrom(new Uint8Array(buffer)))
+              .then(creditsOf)
+              .catch(() => undefined)
+          ])
           if (result.success && result.data) {
-            setPdfAnalysis(result.data)
+            showAnalysis({ ...result.data, ...suggestionFrom(credits) })
           } else {
-            setPdfAnalysis(null)
+            showAnalysis(null)
           }
         } catch (err) {
           console.error('[FileBrowser] Electron PDF Analysis error:', err)
-          setPdfAnalysis(null)
+          showAnalysis(null)
         }
       } else {
         // Browser fallback - use File object directly
@@ -424,15 +454,19 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           console.log('[FileBrowser] Analyzing PDF in browser:', currentItem.file.name)
           const { analyzePdfInBrowser } = await import('../utils/browserPdfAnalyzer')
           const result = await analyzePdfInBrowser(currentItem.file)
-          setPdfAnalysis(result)
+          const credits = result.header && (await creditsOf(result.header))
+          showAnalysis({ ...result, ...suggestionFrom(credits) })
         } catch (err) {
           console.error('[FileBrowser] Browser PDF Analysis error:', err)
-          setPdfAnalysis(null)
+          showAnalysis(null)
         }
       }
     }
 
     analyzeCurrentFile()
+    return () => {
+      isCurrent = false
+    }
   }, [uploadQueue, currentUploadIndex])
 
   // Confirm Edit
@@ -1715,7 +1749,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       tuning: pdfAnalysis.tuning,
                       capo: pdfAnalysis.capo,
                       tempo: pdfAnalysis.tempo,
-                      artist: pdfAnalysis.artist
+                      artist: pdfAnalysis.artist,
+                      isArtistGuess: pdfAnalysis.isArtistGuess,
+                      arranger: pdfAnalysis.arranger
                     }
                   : undefined
               }

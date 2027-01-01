@@ -38,6 +38,9 @@ import { AutoScrollControl } from '../components/AutoScrollControl'
 import { PracticeTimerBadge } from '../components/PracticeTimerBadge'
 import { QueueNav } from '../components/QueueNav'
 import { updateResume, useSong } from '../services/practiceStore'
+import { updateTab } from '../services/viewerStore'
+import { clearDetails, creditsOf } from '../services/artists'
+import { readPdfHeader } from '../utils/pdfArtistReader'
 import { stripTabExtension } from '../../../shared/fileType'
 import { titleOf } from '../../../shared/tabName'
 import { DrawingLayer, DrawingToolbar, type DrawingTool } from './DrawingLayer'
@@ -623,6 +626,25 @@ export const PdfViewer: React.FC<TabViewerProps> = ({
       loadingTask?.destroy().catch(() => {})
     }
   }, [data])
+
+  // An artist the tab does not have yet. One that was emptied by hand stays empty
+  const needsArtist = tab.attributes?.artist === undefined
+  const arranger = tab.attributes?.arranger
+  useEffect(() => {
+    if (!pdf || !needsArtist) return
+    let isCurrent = true
+    readPdfHeader(pdf)
+      .then(creditsOf)
+      .then((credits) => {
+        const details = clearDetails(credits)
+        if (details.arranger === arranger) delete details.arranger
+        if (isCurrent && Object.keys(details).length > 0) void updateTab(tab.id, details)
+      })
+      .catch((err) => isCurrent && console.warn('[PdfViewer] Could not read the artist:', err))
+    return () => {
+      isCurrent = false
+    }
+  }, [pdf, needsArtist, arranger, tab.id])
 
   // Page navigation functions
   const canPrev = currentPage > 1

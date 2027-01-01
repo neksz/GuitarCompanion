@@ -9,7 +9,8 @@ const SMALL_WORDS = new Set(
 )
 
 const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const keyOf = (name: string): string => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+/** What is left of a name when only its letters and numbers count. */
+export const keyOf = (name: string): string => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
 
 /** Longest first, so that a name is not cut short by one that it contains. */
 const spellings = (names: string[]): [spelling: string, name: string][] =>
@@ -102,12 +103,14 @@ function dropNoise(part: string): string {
   return text.replace(/(?:^|\s)drop\s?[a-g]$/i, '').trim()
 }
 
-const knownArtist = (part: string): string | undefined => artistByKey.get(keyOf(part))
+/** The artist's name as the app writes it, when it knows the artist. */
+export const knownArtist = (part: string): string | undefined => artistByKey.get(keyOf(part))
 
 /** Also true for "Eminem ft. Dido" and "Ed Sheeran & Elton John". */
 const isArtist = (part: string): boolean =>
   !!knownArtist(part) || !!knownArtist(part.split(/\s+(?:ft|feat)\b|\s*[&,]\s*/i)[0])
 
+/** Writes every known artist in "Eminem ft. Dido" the way the app does. */
 const splitArtists = (part: string): string =>
   part
     .split(/(\s+(?:ft|feat)\b\.?\s*|\s*[&,]\s*)/i)
@@ -115,6 +118,15 @@ const splitArtists = (part: string): string =>
       i % 2 ? (/f/i.test(piece) ? ' ft. ' : piece) : (knownArtist(piece) ?? titleCase(piece))
     )
     .join('')
+
+/** The artist that a text without separators starts or ends with: "Linkin Park In The End". */
+export function artistWithin(text: string): string | undefined {
+  for (const [start, end] of artistPatterns) {
+    const match = text.match(start)?.[1] ?? text.match(end)?.[2]
+    if (match) return knownArtist(match)
+  }
+  return undefined
+}
 
 function titleCase(text: string): string {
   // A text that shouts is written normally, but "GTA VI" stays

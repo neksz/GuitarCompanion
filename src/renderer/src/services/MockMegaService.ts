@@ -11,13 +11,48 @@ import {
 import { isHiddenFile } from '../../../shared/megaFolder'
 import { getFileType } from '../../../shared/fileType'
 
-function createSamplePdfBase64(): string {
+/** PDFs that have no artist saved, one for everything that "Find artists" can come across. */
+const ARTIST_TEST_PDFS: { name: string; header: string[] }[] = [
+  // Saved without asking: an artist the app knows, and one next to who made the tab
+  { name: 'yellow.pdf', header: ['Yellow', 'Coldplay', 'Arranged by Iqbal Gumilar'] },
+  { name: 'allIWant.pdf', header: ['All I Want', 'Kodaline', 'Arranged by Dano-wa'] },
+  // Not asked about: the tab above says that Dano-wa makes tabs
+  { name: 'nightWalk.pdf', header: ['Night Walk', 'Dano-wa'] },
+  // Asked about. Answering one of the two by ERA is enough for the other one
+  { name: 'ameno.pdf', header: ['Ameno - ERA'] },
+  { name: 'divano.pdf', header: ['Divano - ERA'] },
+  // Asked about, with a name that is a film and one that only made the tab
+  { name: 'ghostTheme.pdf', header: ['Ghost Theme', 'Ghostbusters'] },
+  { name: 'eleanorRigby.pdf', header: ['Eleanor Rigby', 'Roman Nikolaev'] },
+  // Names nobody
+  { name: 'canonInD.pdf', header: ['Canon in D', '(Fingerstyle)'] }
+]
+
+const createArtistTestTabs = (): IGuitarTab[] =>
+  ARTIST_TEST_PDFS.map(({ name }, i) => ({
+    id: `tab-artist-${i}`,
+    name,
+    size: 2400,
+    type: 'pdf',
+    attributes: {
+      tuning: 'Standard',
+      capo: 0,
+      tags: ['Artist test'],
+      tagColors: { 'Artist test': '#14b8a6' },
+      createdAt: new Date().toISOString()
+    }
+  }))
+
+function createSamplePdfBase64(
+  [title, ...credits]: string[] = ['Hotel California - Eagles (Acoustic Tab)']
+): string {
   const page1Stream = [
     'BT',
     '/F1 18 Tf',
     '50 730 Td',
-    '(Hotel California - Eagles (Acoustic Tab)) Tj',
+    `(${title}) Tj`,
     '/F1 11 Tf',
+    ...credits.flatMap((line) => ['0 -18 Td', `(${line}) Tj`]),
     '0 -28 Td',
     '(Tuning: Standard (E A D G B E)   Capo: 7th Fret   Tempo: 75 BPM) Tj',
     '0 -32 Td',
@@ -358,7 +393,7 @@ function createInitialSessions(): IPlaySession[] {
 
 export class MockMegaService implements IGlobalApi {
   private authenticated: boolean
-  private tabs: IGuitarTab[] = createInitialTabs()
+  private tabs: IGuitarTab[] = [...createInitialTabs(), ...createArtistTestTabs()]
   private settings: ISettings = {
     defaultSortMode: 'alpha',
     defaultSortDirection: 'asc',
@@ -468,7 +503,10 @@ export class MockMegaService implements IGlobalApi {
     if (!tab) return { success: false, error: 'File not found' }
     const type = getFileType(tab.name)
     if (type === 'txt') return { success: true, data: new TextEncoder().encode(SAMPLE_TEXT_TAB) }
-    const binary = atob(type === 'pdf' ? createSamplePdfBase64() : createSampleGpBase64())
+    const header = id.startsWith('tab-artist-')
+      ? ARTIST_TEST_PDFS.find(({ name }) => name === tab.name)?.header
+      : undefined
+    const binary = atob(type === 'pdf' ? createSamplePdfBase64(header) : createSampleGpBase64())
     return { success: true, data: Uint8Array.from(binary, (c) => c.charCodeAt(0)) }
   }
 

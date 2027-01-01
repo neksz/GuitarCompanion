@@ -1271,6 +1271,65 @@ button.metronome-beat-dot {
   flex: 0 1 158px;
 }
 
+.artist-review {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.page-peek {
+  display: block;
+  width: 100%;
+  height: 190px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: #fff;
+  cursor: zoom-in;
+}
+
+/* The top of the page, where the title and the names are */
+.page-peek img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.page-preview {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  padding: 24px;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 0.9);
+  cursor: zoom-out;
+}
+
+.page-preview img {
+  display: block;
+  width: min(100%, 1000px);
+  margin: 0 auto;
+  border-radius: 8px;
+}
+
+.page-preview .btn {
+  background: #24242c;
+  color: #fff;
+  position: fixed;
+  top: max(20px, env(safe-area-inset-top, 0px));
+  right: 20px;
+}
+
+.artist-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .backup-body {
   display: flex;
   flex-direction: column;
