@@ -208,6 +208,26 @@ label.btn:active {
   color: #705844;
 }
 
+.screen-pending {
+  position: absolute;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  background: #0f0f13;
+  color: #c9c9d6;
+  text-align: center;
+}
+
+.screen-pending > div:not(.strum-loader) {
+  display: flex;
+  gap: 10px;
+}
+
 .row-string {
   position: absolute;
   left: 0;

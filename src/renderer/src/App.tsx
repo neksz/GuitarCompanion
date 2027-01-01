@@ -1,12 +1,12 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
 import { AuthProvider, useAuth } from './context/AuthContext'
 import { Login } from './components/Login'
 import { Sidebar } from './components/Sidebar'
 import { BottomNav } from './components/BottomNav'
 import { Presence } from './components/Presence'
-import { StrumLoader } from './components/PluckedString'
+import { ScreenPending, StrumLoader } from './components/PluckedString'
 import { FileBrowser } from './features/FileBrowser'
-import { StatisticsPage } from './features/StatisticsPage'
+import { StatisticsPage } from './features/lazyScreens'
 import { SettingsModal } from './features/SettingsModal'
 import { MetronomeModal } from './features/MetronomeModal'
 import { useMetronomeStore } from './utils/useMetronomeStore'
@@ -86,7 +86,9 @@ const MainLayout: React.FC = () => {
         }}
       >
         {activeCategory === 'statistics' ? (
-          <StatisticsPage onOpenSidebar={() => setIsSidebarOpen(true)} />
+          <Suspense fallback={<ScreenPending />}>
+            <StatisticsPage onOpenSidebar={() => setIsSidebarOpen(true)} />
+          </Suspense>
         ) : (
           <FileBrowser
             searchQuery={searchQuery}

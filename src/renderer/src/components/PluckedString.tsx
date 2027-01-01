@@ -41,3 +41,10 @@ export const StrumLoader: React.FC<{ label: string; detail?: string }> = ({ labe
     {detail && <p className="strum-detail">{detail}</p>}
   </div>
 )
+
+/** Shown while the code for a full screen is still downloading. */
+export const ScreenPending: React.FC = () => (
+  <div className="screen-pending">
+    <StrumLoader label="Loading" />
+  </div>
+)

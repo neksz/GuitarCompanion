@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react'
+import React, { Suspense, useEffect, useState, useMemo } from 'react'
 import {
   BarChart,
   Bar,
@@ -29,11 +29,10 @@ import {
 } from '../services/PlaySessionService'
 import { IPlaySession, IGuitarTab } from '../../../shared/types'
 import { api } from '../services/api'
-import { PdfViewer } from './PdfViewer'
-import { GpViewer } from './GpViewer'
+import { GpViewer, PdfViewer } from './lazyScreens'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { Presence } from '../components/Presence'
-import { PluckedString } from '../components/PluckedString'
+import { PluckedString, ScreenPending } from '../components/PluckedString'
 import { SelectionThumb } from '../components/SelectionThumb'
 import styles from './StatisticsPage.module.css'
 
@@ -689,25 +688,29 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
 
       <Presence>
         {pdfViewerUrl && (
-          <PdfViewer
-            url={pdfViewerUrl}
-            name={pdfViewerName}
-            tab={pdfViewerTab}
-            initialSecondsPlayed={pdfViewerTab?.attributes?.secondsPlayed || 0}
-            onClose={handleClosePdfViewer}
-          />
+          <Suspense fallback={<ScreenPending />}>
+            <PdfViewer
+              url={pdfViewerUrl}
+              name={pdfViewerName}
+              tab={pdfViewerTab}
+              initialSecondsPlayed={pdfViewerTab?.attributes?.secondsPlayed || 0}
+              onClose={handleClosePdfViewer}
+            />
+          </Suspense>
         )}
       </Presence>
 
       <Presence>
         {gpViewerData && (
-          <GpViewer
-            data={gpViewerData}
-            name={gpViewerName}
-            tab={gpViewerTab}
-            initialSecondsPlayed={gpViewerTab?.attributes?.secondsPlayed || 0}
-            onClose={handleCloseGpViewer}
-          />
+          <Suspense fallback={<ScreenPending />}>
+            <GpViewer
+              data={gpViewerData}
+              name={gpViewerName}
+              tab={gpViewerTab}
+              initialSecondsPlayed={gpViewerTab?.attributes?.secondsPlayed || 0}
+              onClose={handleCloseGpViewer}
+            />
+          </Suspense>
         )}
       </Presence>
     </div>

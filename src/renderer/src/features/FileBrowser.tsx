@@ -1,21 +1,18 @@
-import React, { useEffect, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
 import { IGuitarTab, ITabAttributes } from '../../../shared/types'
 import { UploadModal } from './UploadModal'
 import { ConfirmationModal } from './ConfirmationModal'
-import { PdfViewer } from './PdfViewer'
-import { GpViewer } from './GpViewer'
+import { GpViewer, PdfViewer, preloadScreens } from './lazyScreens'
 import { Icons } from '../components/Icons'
 import { api } from '../services/api'
 import { playSessionService } from '../services/PlaySessionService'
-import { analyzePdfInBrowser } from '../utils/browserPdfAnalyzer'
-import { analyzeGpFile } from '../utils/guitarProAnalyzer'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { extractAllTags, getTagColor } from '../utils/tagUtils'
 import { DarkSelect, DarkMultiSelect } from '../components/DarkSelect'
 import { getDarkSelectStyles } from '../components/darkSelectStyles'
 import { TabContextMenu } from '../components/TabContextMenu'
 import { Presence } from '../components/Presence'
-import { PluckedString, StrumLoader } from '../components/PluckedString'
+import { PluckedString, ScreenPending, StrumLoader } from '../components/PluckedString'
 import { useListFlip } from '../utils/useListFlip'
 
 interface FileBrowserProps {
@@ -284,6 +281,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       loaded = files.length > 0
       if (isMounted) {
         await applyDefaults()
+        preloadScreens()
       }
     }
     initialize()
@@ -430,6 +428,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         // Guitar Pro analysis - extract exact tuning & capo
         try {
           console.log('[FileBrowser] Analyzing Guitar Pro tab:', currentItem.file.name)
+          const { analyzeGpFile } = await import('../utils/guitarProAnalyzer')
           const result = await analyzeGpFile(currentItem.file)
           setPdfAnalysis({
             tuning: result.tuning,
@@ -468,6 +467,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
         // Browser fallback - use File object directly
         try {
           console.log('[FileBrowser] Analyzing PDF in browser:', currentItem.file.name)
+          const { analyzePdfInBrowser } = await import('../utils/browserPdfAnalyzer')
           const result = await analyzePdfInBrowser(currentItem.file)
           setPdfAnalysis(result)
         } catch (err) {
@@ -2408,25 +2408,29 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
         <Presence>
           {pdfViewerUrl && (
-            <PdfViewer
-              url={pdfViewerUrl}
-              name={pdfViewerName}
-              tab={pdfViewerTab}
-              initialSecondsPlayed={pdfViewerTab?.attributes?.secondsPlayed || 0}
-              onClose={handleClosePdfViewer}
-            />
+            <Suspense fallback={<ScreenPending />}>
+              <PdfViewer
+                url={pdfViewerUrl}
+                name={pdfViewerName}
+                tab={pdfViewerTab}
+                initialSecondsPlayed={pdfViewerTab?.attributes?.secondsPlayed || 0}
+                onClose={handleClosePdfViewer}
+              />
+            </Suspense>
           )}
         </Presence>
 
         <Presence>
           {gpViewerData && (
-            <GpViewer
-              data={gpViewerData}
-              name={gpViewerName}
-              tab={gpViewerTab}
-              initialSecondsPlayed={gpViewerTab?.attributes?.secondsPlayed || 0}
-              onClose={handleCloseGpViewer}
-            />
+            <Suspense fallback={<ScreenPending />}>
+              <GpViewer
+                data={gpViewerData}
+                name={gpViewerName}
+                tab={gpViewerTab}
+                initialSecondsPlayed={gpViewerTab?.attributes?.secondsPlayed || 0}
+                onClose={handleCloseGpViewer}
+              />
+            </Suspense>
           )}
         </Presence>
 

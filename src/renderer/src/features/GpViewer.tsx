@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react'
 import * as alphaTab from '@coderline/alphatab'
-import { jsPDF } from 'jspdf'
 import {
   Play,
   Pause,
@@ -620,6 +619,7 @@ export const GpViewer: React.FC<GpViewerProps> = ({
         const canvases = Array.from(container.querySelectorAll('canvas'))
 
         if (canvases.length > 0) {
+          const { jsPDF } = await import('jspdf')
           const doc = new jsPDF({
             unit: 'mm',
             format: 'a4',
