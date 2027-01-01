@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react'
-import { IGuitarTab, ITabAttributes } from '../../../shared/types'
+import { IGuitarTab, ITabAttributes, SortMode } from '../../../shared/types'
 import { UploadModal } from './UploadModal'
 import { ConfirmationModal } from './ConfirmationModal'
 import { preloadScreens } from './lazyScreens'
 import { Icons } from '../components/Icons'
 import { api } from '../services/api'
-import { LIBRARY_CHANGED } from '../services/connection'
+import { LIBRARY_CHANGED, useConnection } from '../services/connection'
 import { openTab, useViewerStore } from '../services/viewerStore'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { extractAllTags, getTagColor } from '../utils/tagUtils'
@@ -16,7 +16,19 @@ import { Presence } from '../components/Presence'
 import { Loader } from '../components/Loader'
 import { useListFlip } from '../utils/useListFlip'
 import { getFileType } from '../../../shared/fileType'
+import { artistOf, retuningFor } from '../../../shared/library'
+import {
+  keepOffline,
+  refreshOfflineTabs,
+  stopKeepingOffline,
+  useOfflineTabs
+} from '../services/offlineTabs'
+import { BulkBar } from './BulkBar'
+import { TuningPicker } from './tools/Pickers'
+import { useToolTuning } from './tools/toolTuning'
 import { TabRow, TabRowActions } from './TabRow'
+
+const NO_RETUNING = 'no-retuning'
 
 /** Rows added at a time as the list is scrolled */
 const PAGE_SIZE = 60
@@ -29,6 +41,8 @@ const reuseUnchanged = (previous: IGuitarTab[], next: IGuitarTab[]): IGuitarTab[
     return old && JSON.stringify(old) === JSON.stringify(tab) ? old : tab
   })
 }
+
+const sameArtist = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 
 const toggleIn = (list: string[], value: string): string[] =>
   list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
@@ -59,9 +73,12 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     key: '',
     direction: null
   })
-  const [sortMode, setSortMode] = useState<'alpha' | 'created' | 'recent' | 'played' | 'time'>(
-    'alpha'
-  )
+  const [sortMode, setSortMode] = useState<SortMode>('alpha')
+  /** Ids of the selected tabs. Null while not selecting. */
+  const [selection, setSelection] = useState<string[] | null>(null)
+  const online = useConnection((s) => s.online)
+  const onDevice = useOfflineTabs((s) => s.byId)
+  const guitarTuning = useToolTuning((s) => s.pitches)
   const [capoFilter, setCapoFilter] = useState('')
   // Store regular File object for Web, and path for Electron
   const [uploadQueue, setUploadQueue] = useState<{ file: File; path: string }[]>([])
@@ -70,6 +87,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     tuning: string
     capo: number
     tempo?: number
+    artist?: string
     previewBase64: string | null
   } | null>(null)
   const [editTab, setEditTab] = useState<IGuitarTab | null>(null)
@@ -237,7 +255,12 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     }
     initialize()
 
-    const reload = (): void => void loadTabs(false)
+    const reload = (): void => {
+      void loadTabs(false)
+      // Opening a tab leaves a copy on this device
+      void refreshOfflineTabs()
+    }
+    void refreshOfflineTabs()
     window.addEventListener(LIBRARY_CHANGED, reload)
 
     return () => {
@@ -347,12 +370,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
       const fileName = currentItem.file.name.toLowerCase()
       const isPdf = fileName.endsWith('.pdf')
-      const isGp =
-        fileName.endsWith('.gp3') ||
-        fileName.endsWith('.gp4') ||
-        fileName.endsWith('.gp5') ||
-        fileName.endsWith('.gpx') ||
-        fileName.endsWith('.gp')
+      const isGp = getFileType(fileName) === 'gp'
 
       if (isGp) {
         // Guitar Pro analysis - extract exact tuning & capo
@@ -364,6 +382,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             tuning: result.tuning,
             capo: result.capo,
             tempo: result.tempo,
+            artist: result.artist,
             previewBase64: null
           })
         } catch (err) {
@@ -580,6 +599,12 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     }
   }
 
+  const handleToggleOffline = async (tab: IGuitarTab): Promise<void> => {
+    if (onDevice[tab.id] === 'kept') return stopKeepingOffline(tab.id)
+    const error = await keepOffline(tab.id)
+    if (error) alert(`"${tab.name}" could not be kept: ${error}`)
+  }
+
   const handleDownload = async (
     e: React.MouseEvent | undefined,
     tab: IGuitarTab
@@ -689,6 +714,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           !title.includes(query) &&
           !tuning.includes(query) &&
           !displayName.includes(query) &&
+          !(tab.attributes?.artist || '').toLowerCase().includes(query) &&
           !tagMatch
         )
           return false
@@ -712,7 +738,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
       }
 
       // 5. Tuning Filter
-      if (selectedTuning) {
+      if (selectedTuning === NO_RETUNING) {
+        if (retuningFor(tab, guitarTuning) !== 0) return false
+      } else if (selectedTuning) {
         const tabTuning = (tab.attributes?.tuning || '').trim()
         const normalizedTabTuning =
           /^standard(?:\s+tuning)?$/i.test(tabTuning) || /^stamdadd(?:\s+tuning)?$/i.test(tabTuning)
@@ -787,6 +815,23 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           const playedB = b.attributes?.timesPlayed || 0
           if (playedA === playedB) return a.name.localeCompare(b.name)
           return playedB - playedA // Most played first
+        } else if (sortMode === 'artist') {
+          const artistA = artistOf(a)
+          const artistB = artistOf(b)
+          // Tabs without an artist come last
+          if (!artistA !== !artistB) return artistA ? -1 : 1
+          const nameA = a.attributes?.displayName || a.name
+          const nameB = b.attributes?.displayName || b.name
+          return (
+            artistA.localeCompare(artistB, undefined, { sensitivity: 'base' }) ||
+            nameA.localeCompare(nameB)
+          )
+        } else if (sortMode === 'tuning') {
+          return (
+            retuningFor(a, guitarTuning) - retuningFor(b, guitarTuning) ||
+            (a.attributes?.tuning || '').localeCompare(b.attributes?.tuning || '') ||
+            a.name.localeCompare(b.name)
+          )
         } else {
           // Alphabetical fallback
           const nameA = a.attributes?.displayName || a.name
@@ -807,7 +852,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     capoFilter,
     sortConfig,
     fileTypeFilter,
-    sortMode
+    sortMode,
+    guitarTuning
   ])
 
   const filteredTabs = filteredAndSortedTabs
@@ -832,6 +878,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   }, [hasMoreRows, rowLimit, loading])
 
   const listRef = useListFlip(shownTabs.map((t) => t.id))
+
+  const grouped = sortMode === 'artist' && !sortConfig.key
 
   const activeFilterCount =
     selectedStatuses.length +
@@ -926,7 +974,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           isLongPressActiveRef.current = false
           return
         }
-        openTab(tab)
+        if (selection) setSelection(toggleIn(selection, tab.id))
+        else openTab(tab)
       },
       contextMenu: handleTabContextMenu,
       touchStart: handleTouchStart,
@@ -1222,6 +1271,13 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
             </div>
           </div>
 
+          {!online && (
+            <p className="offline-note" role="status">
+              You&apos;re offline. Tabs on this device still open, and your changes are saved to
+              MEGA later.
+            </p>
+          )}
+
           <div id="library-filters" className={`filter-region ${filtersOpen ? 'open' : ''}`}>
             <div
               className="filter-bar"
@@ -1333,9 +1389,11 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                     isClearable={false}
                     placeholder="Tuning..."
                     value={
-                      selectedTuning
-                        ? { value: selectedTuning, label: selectedTuning }
-                        : { value: '', label: 'All Tunings' }
+                      selectedTuning === NO_RETUNING
+                        ? { value: NO_RETUNING, label: 'No retuning needed' }
+                        : selectedTuning
+                          ? { value: selectedTuning, label: selectedTuning }
+                          : { value: '', label: 'All Tunings' }
                     }
                     onChange={(selected) => {
                       const val = (selected as { value: string; label: string })?.value || ''
@@ -1343,6 +1401,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                     }}
                     options={[
                       { value: '', label: 'All Tunings' },
+                      { value: NO_RETUNING, label: 'No retuning needed' },
                       ...availableTunings.map((t) => ({ value: t, label: t }))
                     ]}
                     styles={getDarkSelectStyles({
@@ -1393,15 +1452,13 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                       { value: 'created', label: 'Added' },
                       { value: 'time', label: 'Practice Time' },
                       { value: 'played', label: 'Play Count' },
-                      { value: 'alpha', label: 'A-Z' }
+                      { value: 'alpha', label: 'A-Z' },
+                      { value: 'artist', label: 'Artist' },
+                      { value: 'tuning', label: 'Closest Tuning' }
                     ].find((o) => o.value === sortMode) || { value: 'recent', label: 'Recent' }
                   }
                   onChange={(selected) => {
-                    const val = (
-                      selected as {
-                        value: 'alpha' | 'created' | 'recent' | 'played' | 'time'
-                      }
-                    )?.value
+                    const val = (selected as { value: SortMode })?.value
                     if (val) {
                       setSortMode(val)
                       setSortConfig({ key: '', direction: null })
@@ -1412,7 +1469,9 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                     { value: 'created', label: 'Added' },
                     { value: 'time', label: 'Practice Time' },
                     { value: 'played', label: 'Play Count' },
-                    { value: 'alpha', label: 'A-Z' }
+                    { value: 'alpha', label: 'A-Z' },
+                    { value: 'artist', label: 'Artist' },
+                    { value: 'tuning', label: 'Closest Tuning' }
                   ]}
                   styles={getDarkSelectStyles({
                     compact: true,
@@ -1445,6 +1504,10 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   }}
                 />
               </div>
+
+              {(selectedTuning === NO_RETUNING || sortMode === 'tuning') && (
+                <TuningPicker label="My guitar is tuned to" />
+              )}
 
               {/* Reset/Clear All Filters Button */}
               {activeFilterCount > 0 && (
@@ -1574,17 +1637,28 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               </thead>
 
               <tbody ref={listRef}>
-                {shownTabs.map((tab) => (
-                  <TabRow
-                    key={tab.id}
-                    tab={tab}
-                    opening={openingTabId === tab.id}
-                    sortMode={sortMode}
-                    capoFilter={capoFilter}
-                    selectedTags={selectedTags}
-                    selectedStatuses={selectedStatuses}
-                    actions={rowActions}
-                  />
+                {shownTabs.map((tab, index) => (
+                  <React.Fragment key={tab.id}>
+                    {grouped &&
+                      (index === 0 ||
+                        !sameArtist(artistOf(tab), artistOf(shownTabs[index - 1]))) && (
+                        <tr className="group-row">
+                          <td colSpan={4}>{artistOf(tab) || 'No artist'}</td>
+                        </tr>
+                      )}
+                    <TabRow
+                      tab={tab}
+                      opening={openingTabId === tab.id}
+                      sortMode={sortMode}
+                      capoFilter={capoFilter}
+                      selectedTags={selectedTags}
+                      selectedStatuses={selectedStatuses}
+                      selected={selection ? selection.includes(tab.id) : undefined}
+                      onDevice={onDevice[tab.id]}
+                      offline={!online}
+                      actions={rowActions}
+                    />
+                  </React.Fragment>
                 ))}
               </tbody>
             </table>
@@ -1645,7 +1719,8 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
                   ? {
                       tuning: pdfAnalysis.tuning,
                       capo: pdfAnalysis.capo,
-                      tempo: pdfAnalysis.tempo
+                      tempo: pdfAnalysis.tempo,
+                      artist: pdfAnalysis.artist
                     }
                   : undefined
               }
@@ -1695,10 +1770,23 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
               onDownload={(tab) => handleDownload(undefined, tab)}
               onEdit={(tab) => handleEditClick(undefined, tab)}
               onDelete={(tab) => handleDeleteClick(undefined, tab)}
+              keptOffline={onDevice[contextMenu.tab.id] === 'kept'}
+              onToggleOffline={handleToggleOffline}
+              onSelect={(tab) => setSelection([tab.id])}
             />
           )}
         </Presence>
       </div>
+
+      {selection && (
+        <BulkBar
+          tabs={tabs.filter((t) => selection.includes(t.id))}
+          shownCount={filteredTabs.length}
+          tags={availableTags.map((t) => t.name)}
+          onSelectAll={() => setSelection(filteredTabs.map((t) => t.id))}
+          onDone={() => setSelection(null)}
+        />
+      )}
     </div>
   )
 }

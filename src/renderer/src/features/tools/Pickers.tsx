@@ -40,7 +40,7 @@ export const NotePicker: React.FC<{
   <Chips label={label} options={NOTES} value={value} onChange={onChange} square />
 )
 
-export const TuningPicker: React.FC = () => {
+export const TuningPicker: React.FC<{ label?: string }> = ({ label = 'Tuning' }) => {
   const { text, pitches } = useToolTuning()
   const isPreset = TUNINGS.some((t) => t.name === text)
   const [custom, setCustom] = useState(!isPreset)
@@ -49,7 +49,7 @@ export const TuningPicker: React.FC = () => {
   return (
     <div className="tuning-picker">
       <label className="tool-field">
-        Tuning
+        {label}
         <select
           className="field-input"
           value={custom ? 'custom' : text}

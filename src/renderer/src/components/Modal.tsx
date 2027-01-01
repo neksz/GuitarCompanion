@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useIsClosing } from '../utils/usePresence'
 import { useSheetDrag } from '../utils/useSheetDrag'
@@ -28,6 +28,8 @@ export const Modal: React.FC<ModalProps> = ({
   className = '',
   children
 }) => {
+  // Fullscreen shows nothing but the element itself and what is inside it
+  const [target] = useState(() => document.fullscreenElement || document.body)
   const closing = useIsClosing()
   const panelRef = useRef<HTMLDivElement>(null)
   const dragHandlers = useSheetDrag(onClose, locked)
@@ -88,6 +90,6 @@ export const Modal: React.FC<ModalProps> = ({
         {children}
       </div>
     </div>,
-    document.body
+    target
   )
 }

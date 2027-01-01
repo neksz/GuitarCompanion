@@ -135,7 +135,7 @@ export function withOffline(remote: IGlobalApi): IGlobalApi {
       return tabs
     },
 
-    readFile: async (id) => {
+    readFile: async (id, { keep = true } = {}) => {
       // A file's content never changes: a new version gets a new id
       const stored = await offlineFiles.read(id)
       if (stored) return { success: true, data: stored }
@@ -146,7 +146,7 @@ export function withOffline(remote: IGlobalApi): IGlobalApi {
         }
       }
       const res = await remote.readFile(id)
-      if (res.success && res.data) {
+      if (keep && res.success && res.data) {
         offlineFiles.store(id, res.data).catch(warn('Keeping a tab failed'))
       }
       return res

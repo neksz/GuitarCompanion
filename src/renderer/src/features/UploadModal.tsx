@@ -15,7 +15,7 @@ interface UploadModalProps {
   isEditMode?: boolean
   batchProgress?: { current: number; total: number }
   pdfPreview?: string | null
-  suggestedAttributes?: { tuning?: string; capo?: number; tempo?: number }
+  suggestedAttributes?: { tuning?: string; capo?: number; tempo?: number; artist?: string }
   existingFileNames?: string[]
   existingTags?: TagInfo[]
   onSkip?: () => void
@@ -64,9 +64,11 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     return ''
   }, [fileName])
 
-  const isGpFile = getFileType(fileName) === 'gp'
+  // MusicXML rarely says which tuning or capo it is for, so those stay open there
+  const isGpFile = getFileType(fileName) === 'gp' && !/xml$|mxl$/i.test(fileName)
 
   const [displayName, setDisplayName] = useState('')
+  const [artist, setArtist] = useState('')
 
   // Sync fileName when prop changes (for batch uploads)
   useEffect(() => {
@@ -78,6 +80,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
     }
     if (!initialAttributes) {
       setDisplayName('')
+      setArtist('')
     }
   }, [fileName, initialAttributes])
 
@@ -100,6 +103,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       )
       setIsFavorite(!!initialAttributes.isFavorite)
       setDisplayName(initialAttributes.displayName || '')
+      setArtist(initialAttributes.artist || '')
       setTags(Array.isArray(initialAttributes.tags) ? [...initialAttributes.tags] : [])
       setTagColors(initialAttributes.tagColors ? { ...initialAttributes.tagColors } : {})
     } else if (suggestedAttributes) {
@@ -113,6 +117,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
       if (suggestedAttributes.tempo !== undefined) {
         setTempo(suggestedAttributes.tempo)
       }
+      if (suggestedAttributes.artist) setArtist(suggestedAttributes.artist)
     }
   }, [initialAttributes, suggestedAttributes])
 
@@ -146,6 +151,7 @@ export const UploadModal: React.FC<UploadModalProps> = ({
         status,
         isFavorite,
         displayName: displayName || undefined,
+        artist: artist.trim(),
         tags: tags.length > 0 ? tags : undefined,
         tagColors: Object.keys(tagColors).length > 0 ? tagColors : undefined
       }
@@ -372,6 +378,23 @@ export const UploadModal: React.FC<UploadModalProps> = ({
               <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>
                 This name will be shown in the UI instead of the file name.
               </div>
+            </div>
+
+            <div style={{ marginBottom: 20 }}>
+              <label
+                htmlFor="tab-artist"
+                style={{ display: 'block', color: '#aaa', marginBottom: 6, fontSize: 14 }}
+              >
+                Artist
+              </label>
+              <input
+                id="tab-artist"
+                type="text"
+                value={artist}
+                onChange={(e) => setArtist(e.target.value)}
+                placeholder="Optional"
+                className="field-input"
+              />
             </div>
 
             {isDuplicate && (

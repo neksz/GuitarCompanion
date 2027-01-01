@@ -38,8 +38,10 @@ export interface IStorageStatus {
   used: number
 }
 
+export type SortMode = 'alpha' | 'created' | 'recent' | 'played' | 'time' | 'artist' | 'tuning'
+
 export interface ISettings {
-  defaultSortMode: 'alpha' | 'created' | 'recent' | 'played' | 'time'
+  defaultSortMode: SortMode
   defaultSortDirection?: 'asc' | 'desc'
   defaultTuning?: string
   defaultStatusFilter?: string[]
@@ -94,7 +96,9 @@ export interface IGlobalApi {
   getFilePath: (file: File) => string
   /** The file's content, for the app's own viewers. */
   readFile: (
-    id: string
+    id: string,
+    /** Whether the web app keeps a copy on this device, which it does unless told otherwise. */
+    options?: { keep?: boolean }
   ) => Promise<{ success: boolean; data?: Uint8Array<ArrayBuffer>; error?: string }>
   /** Hands a file the app has no viewer for to the system. */
   openExternally: (id: string, name: string) => Promise<{ success: boolean; error?: string }>

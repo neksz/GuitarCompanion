@@ -3,9 +3,12 @@ import { Icons } from '../components/Icons'
 import { Modal } from '../components/Modal'
 import { Loader } from '../components/Loader'
 import { api } from '../services/api'
+import { getIdleMinutes, setIdleMinutes } from '../services/practiceTimer'
 import { ISettings } from '../../../shared/types'
 
 interface SettingsModalProps {
+  onBackup: () => void
+  onShortcuts: () => void
   onClose: () => void
   onSave: () => void
 }
@@ -17,9 +20,15 @@ const DEFAULT_SETTINGS: ISettings = {
   defaultCapo: undefined
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onSave }) => {
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  onClose,
+  onSave,
+  onBackup,
+  onShortcuts
+}) => {
   const [settings, setSettings] = useState(DEFAULT_SETTINGS)
   const [savedSettings, setSavedSettings] = useState(DEFAULT_SETTINGS)
+  const [idleMinutes, setIdleDraft] = useState(getIdleMinutes)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
@@ -43,7 +52,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onSave })
   const handleSave = async (): Promise<void> => {
     setSaving(true)
     try {
-      await api.saveSettings(settings)
+      const res = await api.saveSettings(settings)
+      if (!res.success) throw new Error(res.error)
+      setIdleMinutes(idleMinutes)
       onSave() // Notify parent to refresh
       onClose()
     } catch (err) {
@@ -65,7 +76,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onSave })
   }
 
   return (
-    <Modal label="Settings" onClose={onClose} locked={saving || settings !== savedSettings}>
+    <Modal
+      label="Settings"
+      onClose={onClose}
+      locked={saving || settings !== savedSettings || idleMinutes !== getIdleMinutes()}
+    >
       <div className="modal-header">
         <h3 className="modal-title">Settings</h3>
         <button type="button" className="icon-btn ghost" onClick={onClose} aria-label="Close">
@@ -91,6 +106,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onSave })
             <option value="played">Most Played (Times Opened)</option>
             <option value="recent">Recently Accessed</option>
             <option value="created">Recently Added</option>
+            <option value="artist">Artist</option>
+            <option value="tuning">Closest Tuning</option>
           </select>
         </div>
 
@@ -162,6 +179,38 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onSave })
           <small className="field-hint" style={{ marginLeft: 28 }}>
             Automatically expands PDF and Guitar Pro viewers to fullscreen when opening a tab
           </small>
+        </div>
+
+        <div className="field">
+          <label className="field-label" htmlFor="idle-minutes">
+            Pause the practice timer
+          </label>
+          <select
+            id="idle-minutes"
+            className="field-input"
+            value={idleMinutes}
+            onChange={(e) => setIdleDraft(Number(e.target.value))}
+          >
+            {[...new Set([2, 5, 10, 20, 30, idleMinutes])]
+              .filter((m) => m > 0)
+              .sort((a, b) => a - b)
+              .map((m) => (
+                <option key={m} value={m}>
+                  After {m} minutes without playing or touching anything
+                </option>
+              ))}
+            <option value={0}>Never by itself</option>
+          </select>
+          <small className="field-hint">Applies to this device</small>
+        </div>
+
+        <div className="tool-actions">
+          <button type="button" className="btn btn-quiet btn-small" onClick={onBackup}>
+            Backup and import
+          </button>
+          <button type="button" className="btn btn-quiet btn-small" onClick={onShortcuts}>
+            Keyboard shortcuts
+          </button>
         </div>
       </div>
 

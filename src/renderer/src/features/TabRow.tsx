@@ -1,5 +1,6 @@
 import React, { memo } from 'react'
-import { IGuitarTab } from '../../../shared/types'
+import { IGuitarTab, SortMode } from '../../../shared/types'
+import { CloudDownload, Square, SquareCheck } from 'lucide-react'
 import { Icons } from '../components/Icons'
 import { FillingLine } from '../components/Loader'
 import { getFileType } from '../../../shared/fileType'
@@ -61,10 +62,15 @@ export interface TabRowActions {
 interface TabRowProps {
   tab: IGuitarTab
   opening: boolean
-  sortMode: 'alpha' | 'created' | 'recent' | 'played' | 'time'
+  sortMode: SortMode
   capoFilter: string
   selectedTags: string[]
   selectedStatuses: string[]
+  /** Undefined while nothing is being selected. */
+  selected?: boolean
+  /** Whether the tab can be opened without a connection. */
+  onDevice?: 'kept' | 'recent'
+  offline: boolean
   /** Must keep the same identity between renders, or every row renders again. */
   actions: TabRowActions
 }
@@ -77,12 +83,18 @@ export const TabRow = memo(function TabRow({
   capoFilter,
   selectedTags,
   selectedStatuses,
+  selected,
+  onDevice,
+  offline,
   actions
 }: TabRowProps): React.JSX.Element {
+  const title = tab.attributes?.displayName || tab.name
+  const artist = tab.attributes?.artist
   return (
     <tr
       data-flip-id={tab.id}
-      className={`tab-row ${opening ? 'tab-row-opening' : ''}`}
+      className={`tab-row ${opening ? 'tab-row-opening' : ''} ${selected ? 'tab-row-selected' : ''} ${offline && !onDevice ? 'tab-row-away' : ''}`}
+      aria-selected={selected}
       style={{
         borderBottom: '1px solid #2b2b36',
         cursor: opening ? 'default' : 'pointer',
@@ -119,7 +131,13 @@ export const TabRow = memo(function TabRow({
             flexShrink: 0
           }}
         >
-          {getFileIcon(tab.name)}
+          {selected === undefined ? (
+            getFileIcon(tab.name)
+          ) : selected ? (
+            <SquareCheck size={20} aria-label="Selected" />
+          ) : (
+            <Square size={20} aria-label="Not selected" />
+          )}
         </div>
         <FillingLine active={opening} />
         <div
@@ -149,8 +167,16 @@ export const TabRow = memo(function TabRow({
                 textOverflow: 'ellipsis'
               }}
             >
-              {tab.attributes?.displayName || tab.name}
+              {title}
             </span>
+            {artist && !title.toLowerCase().includes(artist.toLowerCase()) && (
+              <span className="tab-artist">{artist}</span>
+            )}
+            {onDevice === 'kept' && (
+              <span className="tab-kept" title="Kept on this device">
+                <CloudDownload size={14} aria-label="Kept on this device" />
+              </span>
+            )}
             {tab.attributes?.tempo && tab.attributes.tempo > 0 ? (
               <span
                 className="tempo-inline-text"

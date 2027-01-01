@@ -1,5 +1,5 @@
 import React, { useState, useRef, useLayoutEffect, useEffect } from 'react'
-import { ChevronRight, Check, Play, Square, Plus, X } from 'lucide-react'
+import { ChevronRight, Check, CloudDownload, ListChecks, Play, Square, Plus, X } from 'lucide-react'
 import { IGuitarTab, ITabAttributes } from '../../../shared/types'
 import { TagInfo, getTagColor } from '../utils/tagUtils'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
@@ -18,6 +18,10 @@ interface TabContextMenuProps {
   onDownload?: (tab: IGuitarTab) => void
   onEdit?: (tab: IGuitarTab) => void
   onDelete?: (tab: IGuitarTab) => void
+  keptOffline?: boolean
+  onToggleOffline?: (tab: IGuitarTab) => void
+  /** Starts selecting, with this tab as the first. */
+  onSelect?: (tab: IGuitarTab) => void
 }
 
 const STATUS_OPTIONS: Array<{
@@ -43,7 +47,10 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
   onToggleFavorite,
   onDownload,
   onEdit,
-  onDelete
+  onDelete,
+  keptOffline,
+  onToggleOffline,
+  onSelect
 }) => {
   const menuRef = useRef<HTMLDivElement>(null)
   const closing = useIsClosing()
@@ -287,6 +294,40 @@ export const TabContextMenu: React.FC<TabContextMenuProps> = ({
           <span className={styles.menuHeaderTitle}>
             {targetTab.attributes?.displayName || targetTab.name}
           </span>
+        </div>
+
+        <div
+          className={styles.menuItem}
+          role="menuitem"
+          onClick={() => {
+            onToggleOffline?.(targetTab)
+            onClose()
+          }}
+        >
+          <div className={styles.menuItemContent}>
+            <div className={styles.menuItemIcon}>
+              <CloudDownload size={15} />
+            </div>
+            <span className={styles.menuItemText}>
+              {keptOffline ? 'Remove from this device' : 'Keep offline'}
+            </span>
+          </div>
+        </div>
+
+        <div
+          className={styles.menuItem}
+          role="menuitem"
+          onClick={() => {
+            onSelect?.(targetTab)
+            onClose()
+          }}
+        >
+          <div className={styles.menuItemContent}>
+            <div className={styles.menuItemIcon}>
+              <ListChecks size={15} />
+            </div>
+            <span className={styles.menuItemText}>Select several</span>
+          </div>
         </div>
 
         {/* Mobile / Small Screen Row Actions */}

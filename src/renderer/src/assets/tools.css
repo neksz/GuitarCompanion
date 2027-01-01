@@ -422,3 +422,182 @@ button.metronome-beat-dot {
     padding: 16px 16px 110px;
   }
 }
+
+/* ---------- Library additions ---------- */
+
+.offline-note {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid #5a4a2a;
+  border-radius: 8px;
+  background: #241f14;
+  color: #ffcf8a;
+  font-size: 13px;
+}
+
+.tab-artist {
+  flex-shrink: 1;
+  overflow: hidden;
+  color: #9e9eb0;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-kept {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: #03dac6;
+}
+
+.tab-row-away {
+  opacity: 0.45;
+}
+
+.tab-row.tab-row-selected {
+  background: rgba(187, 134, 252, 0.12);
+}
+
+.group-row td {
+  padding: 14px 16px 8px;
+  background: #16161f;
+  color: #cfa9ff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bulk-bar {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  left: 24px;
+  z-index: 40;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 10px 14px 14px;
+  border: 1px solid #3a3a48;
+  border-radius: 14px;
+  background: #1b1b26;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.bulk-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+}
+
+.bulk-head .link-btn {
+  align-self: center;
+}
+
+.bulk-message {
+  flex: 1;
+  color: #a0a0b2;
+  font-size: 13px;
+}
+
+.bulk-actions,
+.bulk-actions form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.bulk-actions .field-input {
+  width: auto;
+  min-width: 0;
+  max-width: 170px;
+}
+
+.backup-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.backup-body progress {
+  width: 100%;
+  margin: 10px 0;
+  accent-color: var(--accent);
+}
+
+.choice-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.choice-list legend {
+  margin-bottom: 8px;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.choice-list small {
+  display: block;
+  color: #a0a0b2;
+  font-size: 12px;
+}
+
+label.btn.disabled {
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+.shortcut-title {
+  margin: 14px 0 6px;
+  color: #cfa9ff;
+  font-size: 13px;
+}
+
+.shortcut-list {
+  margin: 0;
+}
+
+.shortcut-list div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 6px 0;
+  border-bottom: 1px solid #2a2a36;
+  font-size: 14px;
+}
+
+.shortcut-list dt {
+  color: #fff;
+  font-weight: 600;
+}
+
+.shortcut-list dd {
+  margin: 0;
+  color: #b8b8c6;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .bulk-bar {
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+  }
+
+  .tab-artist {
+    display: none;
+  }
+}
+
+/* Room to scroll the last rows out from under the bar */
+.file-browser:has(+ .bulk-bar) {
+  padding-bottom: 190px !important;
+}
+
+input[type='radio'] {
+  accent-color: var(--accent);
+}

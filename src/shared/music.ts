@@ -73,7 +73,10 @@ export function parseTuning(text: string | undefined): number[] | null {
   const clean = (text ?? '').trim()
   if (!clean) return null
   const inner = clean.match(/\(([^)]+)\)/)?.[1] ?? clean
-  const notes = inner.split(/[\s,-]+/).filter(Boolean)
+  // "FADGBE" is a tuning too. Names like "DADGAD" come out the same either way
+  const notes = /^([A-G][#b]?){4,8}$/.test(inner)
+    ? (inner.match(/[A-G][#b]?/g) ?? [])
+    : inner.split(/[\s,-]+/).filter(Boolean)
   if (notes.length >= 4 && notes.every((n) => /^[A-G][#b]?\d?$/i.test(n))) {
     const pitches = pitchesFromNames(notes.map((n) => n.replace(/\d/, '')))
     if (pitches) return pitches

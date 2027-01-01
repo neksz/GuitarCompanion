@@ -8,6 +8,7 @@ import {
   IStoredDoc,
   AuthStatus
 } from '../../../shared/types'
+import { isHiddenFile } from '../../../shared/megaFolder'
 import { getFileType } from '../../../shared/fileType'
 
 function createSamplePdfBase64(): string {
@@ -397,7 +398,9 @@ export class MockMegaService implements IGlobalApi {
   }
 
   async getFiles(): Promise<IGuitarTab[]> {
-    return this.tabs.map((t) => ({ ...t, attributes: { ...t.attributes } }))
+    return this.tabs
+      .filter((t) => !isHiddenFile(t.name))
+      .map((t) => ({ ...t, attributes: { ...t.attributes } }))
   }
 
   async uploadFile(

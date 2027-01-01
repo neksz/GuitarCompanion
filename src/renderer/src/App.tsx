@@ -8,6 +8,8 @@ import { ScreenPending, Loader } from './components/Loader'
 import { FileBrowser } from './features/FileBrowser'
 import { StatisticsPage, ToolsPage } from './features/lazyScreens'
 import { SettingsModal } from './features/SettingsModal'
+import { BackupModal } from './features/BackupModal'
+import { ShortcutsModal } from './features/ShortcutsModal'
 import { MetronomeModal } from './features/MetronomeModal'
 import { TabViewerHost } from './features/TabViewerHost'
 import { goTo, useNavigation } from './services/navigation'
@@ -21,6 +23,7 @@ const MainLayout: React.FC = () => {
   const activeCategory = useNavigation((s) => s.screen)
   const [searchQuery, setSearchQuery] = useState('')
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+  const [dialog, setDialog] = useState<'backup' | 'shortcuts' | null>(null)
   const [settingsVersion, setSettingsVersion] = useState(0)
 
   // Global key shortcut for metronome (M)
@@ -32,6 +35,12 @@ const MainLayout: React.FC = () => {
         activeTag === 'TEXTAREA' ||
         document.activeElement?.getAttribute('contenteditable') === 'true'
       ) {
+        return
+      }
+
+      if (e.key === '?') {
+        e.preventDefault()
+        setDialog((open) => (open ? null : 'shortcuts'))
         return
       }
 
@@ -112,11 +121,24 @@ const MainLayout: React.FC = () => {
         {isSettingsOpen && (
           <SettingsModal
             onClose={() => setIsSettingsOpen(false)}
+            onBackup={() => {
+              setIsSettingsOpen(false)
+              setDialog('backup')
+            }}
+            onShortcuts={() => {
+              setIsSettingsOpen(false)
+              setDialog('shortcuts')
+            }}
             onSave={() => {
               setSettingsVersion((v) => v + 1)
             }}
           />
         )}
+      </Presence>
+
+      <Presence>{dialog === 'backup' && <BackupModal onClose={() => setDialog(null)} />}</Presence>
+      <Presence>
+        {dialog === 'shortcuts' && <ShortcutsModal onClose={() => setDialog(null)} />}
       </Presence>
 
       <MetronomeModal />
