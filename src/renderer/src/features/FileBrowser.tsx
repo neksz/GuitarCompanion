@@ -5,6 +5,7 @@ import { ConfirmationModal } from './ConfirmationModal'
 import { GpViewer, PdfViewer, preloadScreens } from './lazyScreens'
 import { Icons } from '../components/Icons'
 import { api } from '../services/api'
+import { openTabFile } from '../services/tabOpening'
 import { playSessionService } from '../services/PlaySessionService'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { extractAllTags, getTagColor } from '../utils/tagUtils'
@@ -82,6 +83,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
   const [gpViewerName, setGpViewerName] = useState<string>('')
   const [gpViewerTab, setGpViewerTab] = useState<IGuitarTab | null>(null)
   const [openingTabId, setOpeningTabId] = useState<string | null>(null)
+  const playSaved = React.useRef<Promise<void>>(Promise.resolve())
   const [contextMenu, setContextMenu] = useState<{
     tab: IGuitarTab
     x: number
@@ -642,16 +644,10 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
     if (openingTabId) return
     setOpeningTabId(tab.id)
     try {
-      // Update last accessed timestamp
-      await api.updateAttributes(tab.id, {
-        ...tab.attributes,
-        lastAccessed: new Date().toISOString(),
-        timesPlayed: (tab.attributes?.timesPlayed || 0) + 1
-      })
-
-      loadTabs(false)
-
-      const result = await api.openFile(tab.id, tab.name)
+      const opened = openTabFile(tab)
+      playSaved.current = opened.saved
+      opened.saved.then(() => loadTabs(false))
+      const result = await opened.file
 
       // Stop metronome when opening a tab viewer
       useMetronomeStore.getState().stop()
@@ -669,14 +665,14 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
           const blob = new Blob([bytes], { type: 'application/pdf' })
           url = URL.createObjectURL(blob)
         }
-        setPdfViewerTab(tab)
+        setPdfViewerTab(opened.tab)
         setPdfViewerUrl(url)
         setPdfViewerName(tab.attributes?.displayName || tab.name)
       } else if (
         result?.data &&
         (result?.mimeType === 'application/x-guitar-pro' || getFileType(tab.name) === 'gp')
       ) {
-        setGpViewerTab(tab)
+        setGpViewerTab(opened.tab)
         setGpViewerData(result.data)
         setGpViewerName(tab.attributes?.displayName || tab.name)
       } else {
@@ -705,6 +701,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
     if (activeTab && elapsedSeconds && elapsedSeconds > 0) {
       try {
+        await playSaved.current // so this save is the later one
         const currentSeconds = activeTab.attributes?.secondsPlayed || 0
         const updatedSeconds = currentSeconds + elapsedSeconds
 
@@ -741,6 +738,7 @@ export const FileBrowser: React.FC<FileBrowserProps> = ({
 
     if (activeTab && elapsedSeconds && elapsedSeconds > 0) {
       try {
+        await playSaved.current // so this save is the later one
         const currentSeconds = activeTab.attributes?.secondsPlayed || 0
         const updatedSeconds = currentSeconds + elapsedSeconds
 

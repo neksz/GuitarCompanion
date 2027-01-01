@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState, useMemo } from 'react'
+import React, { Suspense, useRef, useEffect, useState, useMemo } from 'react'
 import {
   BarChart,
   Bar,
@@ -29,6 +29,7 @@ import {
 } from '../services/PlaySessionService'
 import { IPlaySession, IGuitarTab } from '../../../shared/types'
 import { api } from '../services/api'
+import { openTabFile } from '../services/tabOpening'
 import { GpViewer, PdfViewer } from './lazyScreens'
 import { useMetronomeStore } from '../utils/useMetronomeStore'
 import { releaseBlobUrl } from '../utils/blobUrl'
@@ -109,6 +110,7 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
   const [refreshing, setRefreshing] = useState(false)
   const [granularity, setGranularity] = useState<Granularity>('day')
   const [openingTabId, setOpeningTabId] = useState<string | null>(null)
+  const playSaved = useRef<Promise<void>>(Promise.resolve())
   const [pdfViewerUrl, setPdfViewerUrl] = useState<string | null>(null)
   const [pdfViewerName, setPdfViewerName] = useState<string>('')
   const [pdfViewerTab, setPdfViewerTab] = useState<IGuitarTab | null>(null)
@@ -214,14 +216,9 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
         return
       }
 
-      // Update last accessed timestamp and play count
-      await api.updateAttributes(tab.id, {
-        ...tab.attributes,
-        lastAccessed: new Date().toISOString(),
-        timesPlayed: (tab.attributes?.timesPlayed || 0) + 1
-      })
-
-      const result = await api.openFile(tab.id, tab.name)
+      const opened = openTabFile(tab)
+      playSaved.current = opened.saved
+      const result = await opened.file
 
       // Stop metronome when opening a tab viewer
       useMetronomeStore.getState().stop()
@@ -237,14 +234,14 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
           const blob = new Blob([bytes], { type: 'application/pdf' })
           url = URL.createObjectURL(blob)
         }
-        setPdfViewerTab(tab)
+        setPdfViewerTab(opened.tab)
         setPdfViewerUrl(url)
         setPdfViewerName(tab.attributes?.displayName || tab.name)
       } else if (
         result?.data &&
         (result?.mimeType === 'application/x-guitar-pro' || getFileType(tab.name) === 'gp')
       ) {
-        setGpViewerTab(tab)
+        setGpViewerTab(opened.tab)
         setGpViewerData(result.data)
         setGpViewerName(tab.attributes?.displayName || tab.name)
       } else {
@@ -275,6 +272,7 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
 
     if (activeTab && elapsedSeconds && elapsedSeconds > 0) {
       try {
+        await playSaved.current // so this save is the later one
         const currentSeconds = activeTab.attributes?.secondsPlayed || 0
         const updatedSeconds = currentSeconds + elapsedSeconds
 
@@ -308,6 +306,7 @@ export const StatisticsPage: React.FC<StatisticsPageProps> = ({ onOpenSidebar })
 
     if (activeTab && elapsedSeconds && elapsedSeconds > 0) {
       try {
+        await playSaved.current // so this save is the later one
         const currentSeconds = activeTab.attributes?.secondsPlayed || 0
         const updatedSeconds = currentSeconds + elapsedSeconds
 

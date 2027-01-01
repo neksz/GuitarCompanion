@@ -1,35 +1,56 @@
-import { ComponentType, lazy, LazyExoticComponent } from 'react'
+import React, { ComponentType, createElement, lazy, useState } from 'react'
 import { ScreenUnavailable } from '../components/ScreenUnavailable'
 
 // The viewers and the charts bring in alphaTab, pdf.js and recharts, which is most of the app's
 // code. They are separate downloads so the library can show up without waiting for them.
-const loadPdfViewer = (): Promise<typeof import('./PdfViewer')> => import('./PdfViewer')
-const loadGpViewer = (): Promise<typeof import('./GpViewer')> => import('./GpViewer')
-const loadStatistics = (): Promise<typeof import('./StatisticsPage')> => import('./StatisticsPage')
 
-function lazyScreen<Props>(
+interface LazyScreen<Props> {
+  Screen: React.FC<Props>
+  preload: () => Promise<void>
+}
+
+/**
+ * React.lazy always shows its fallback first and then holds it for 300 ms, even for code that has
+ * already arrived. So a preloaded screen is rendered directly, and only a cold one goes through lazy.
+ */
+function lazyScreen<Props extends object>(
   load: () => Promise<ComponentType<Props>>
-): LazyExoticComponent<ComponentType<Props>> {
-  return lazy(async () => {
+): LazyScreen<Props> {
+  let ready: ComponentType<Props> | null = null
+  const loadOnce = async (): Promise<ComponentType<Props>> => (ready ??= await load())
+
+  const Cold = lazy(async () => {
     try {
-      return { default: await load() }
+      return { default: await loadOnce() }
     } catch (err) {
       console.error('[lazyScreens] Failed to load screen:', err)
       return { default: ScreenUnavailable as ComponentType<Props> }
     }
-  })
+  }) as unknown as ComponentType<Props>
+
+  const Screen: React.FC<Props> = (props) => {
+    // Decided once per mount; switching later would reset the screen
+    const [Component] = useState<ComponentType<Props>>(() => ready ?? Cold)
+    return createElement(Component, props)
+  }
+
+  // A failed preload is tried again when the screen is opened
+  return { Screen, preload: () => loadOnce().then(noop, noop) }
 }
 
-export const PdfViewer = lazyScreen(async () => (await loadPdfViewer()).PdfViewer)
-export const GpViewer = lazyScreen(async () => (await loadGpViewer()).GpViewer)
-export const StatisticsPage = lazyScreen(async () => (await loadStatistics()).StatisticsPage)
+const noop = (): void => {}
+
+const pdf = lazyScreen(async () => (await import('./PdfViewer')).PdfViewer)
+const gp = lazyScreen(async () => (await import('./GpViewer')).GpViewer)
+const statistics = lazyScreen(async () => (await import('./StatisticsPage')).StatisticsPage)
+
+export const PdfViewer = pdf.Screen
+export const GpViewer = gp.Screen
+export const StatisticsPage = statistics.Screen
 
 /** Fetch the other screens while the app is idle, so opening one is instant and works offline. */
 export function preloadScreens(): void {
-  const run = async (): Promise<void> => {
-    for (const load of [loadPdfViewer, loadGpViewer, loadStatistics]) {
-      await load().catch(() => {}) // it is tried again when the screen is opened
-    }
-  }
-  window.setTimeout(run, 1500)
+  window.setTimeout(async () => {
+    for (const screen of [pdf, gp, statistics]) await screen.preload()
+  }, 1500)
 }
